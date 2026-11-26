@@ -1,0 +1,197 @@
+/* Insights Valiosos — estilos locais reutilizando tokens e componentes da dashboard */
+.dashboard-page .insights-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.dashboard-page .insights-kpis {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.dashboard-page .insights-kpi--problem { color: var(--problem); }
+.dashboard-page .insights-kpi--warning { color: var(--warning); }
+.dashboard-page .insights-kpi--success { color: var(--success); }
+
+.dashboard-page .insights-diagnostico,
+.dashboard-page .insights-ranking-panel,
+.dashboard-page .insights-chart-panel {
+  margin-top: 0.75rem;
+}
+
+.dashboard-page .insights-diagnostico__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.dashboard-page .insights-diagnostico__info {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.dashboard-page .insights-diagnostico__topo {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.dashboard-page .insights-diagnostico__texto {
+  margin-top: 0.45rem;
+  color: var(--off-white);
+  font-size: 0.95rem;
+}
+
+.dashboard-page .insights-diagnostico__acoes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.dashboard-page .insights-diagnostico__acoes .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dashboard-page .insights-slack-feedback {
+  text-transform: none;
+  letter-spacing: normal;
+  min-height: 1rem;
+}
+
+.dashboard-page .insights-badge--danger {
+  background: rgb(188 7 7 / 0.22);
+  color: #f87171;
+}
+
+.dashboard-page .insights-badge--warning {
+  background: rgb(242 184 75 / 0.18);
+  color: var(--warning);
+}
+
+.dashboard-page .insights-badge--neutral {
+  background: rgb(184 194 204 / 0.14);
+  color: var(--muted);
+}
+
+.dashboard-page .insights-table tbody tr {
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.dashboard-page .insights-table tbody tr:hover,
+.dashboard-page .insights-table tbody tr:focus-visible {
+  background: var(--surface-container);
+  outline: none;
+}
+
+.dashboard-page .insights-table tbody tr.is-selected {
+  background: rgb(0 125 197 / 0.18);
+}
+
+.dashboard-page .insights-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.dashboard-page .insights-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.dashboard-page .insights-card .panel__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.dashboard-page .insights-card__valor {
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-page .insights-card__meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.75rem;
+  background: var(--surface-container);
+}
+
+.dashboard-page .insights-card__meta dt {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.dashboard-page .insights-card__meta dd {
+  margin-top: 0.2rem;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-page .insights-card__diag {
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.dashboard-page .insights-chart-tabs {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.dashboard-page .insights-chart-tabs .btn--sm {
+  min-height: 2rem;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.78rem;
+}
+
+.dashboard-page .insights-chart-tabs .btn.is-active {
+  border-color: var(--signal);
+  color: var(--fg);
+  background: rgb(0 125 197 / 0.25);
+}
+
+.dashboard-page .insights-swatch--projecao {
+  background: var(--signal);
+}
+
+.dashboard-page .insights-swatch--limite {
+  background: var(--warning);
+}
+
+@media (max-width: 1100px) {
+  .dashboard-page .insights-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
+  .dashboard-page .insights-cards {
+    grid-template-columns: 1fr;
+  }
+  .dashboard-page .insights-diagnostico__acoes {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .dashboard-page .insights-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

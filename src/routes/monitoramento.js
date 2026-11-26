@@ -5,5 +5,7 @@ var monitoramentoController = require("../controllers/monitoramentoController");
 router.get("/dashboard/:empresaId", monitoramentoController.dashboard);
 router.get("/visao-geral/:empresaId", monitoramentoController.visaoGeral);
 router.get("/cpu/:empresaId", monitoramentoController.analiseCpu);
+router.get("/preditiva/:empresaId", monitoramentoController.preditiva);
+router.post("/preditiva/slack", monitoramentoController.acionarSlackPreditiva);
 
 module.exports = router;

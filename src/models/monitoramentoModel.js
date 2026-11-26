@@ -134,4 +134,38 @@ function alertasCpu(empresaId, maquinaId, dataInicial, dataFinal) {
         LIMIT 10`, parametros);
 }
 
-module.exports = { listarMaquinas, ultimasMetricas, seriePorComponente, disponibilidadePorEmpresa, alertasRecentes, maximosHistoricos, serieCpu, limitesCpu, alertasCpu };
+function previsoesPorEmpresa(empresaId) {
+    var instrucaoSql = `
+        SELECT m.id AS maquina_id, m.hostname, m.so,
+            c.id AS componentes_id, c.nome AS componente,
+            pr.uso_atual, pr.taxa_hora, pr.limite_alerta,
+            pr.minutos_restantes, pr.estado, pr.diagnostico, pr.atualizado_em
+        FROM maquina m
+        CROSS JOIN componentes c
+        LEFT JOIN previsao_recurso pr
+            ON pr.maquina_id = m.id AND pr.componentes_id = c.id
+        WHERE m.fkEmpresa = ?
+          AND c.nome IN ('CPU', 'Memória', 'Disco')
+        ORDER BY m.hostname ASC, m.id ASC, FIELD(c.nome, 'Memória', 'CPU', 'Disco')`;
+    return database.executar(instrucaoSql, [empresaId]);
+}
+
+function serieMinutoPorMaquina(empresaId, maquinaId, horas = 3) {
+    var instrucaoSql = `
+        SELECT c.nome AS componente,
+            DATE_FORMAT(cp.data_hora, '%Y-%m-%d %H:%i:00') AS minuto,
+            ROUND(AVG(cp.valor), 2) AS valor
+        FROM captura cp
+        JOIN maquina m ON m.id = cp.maquina_id
+        JOIN componentes c ON c.id = cp.componentes_id
+        WHERE m.fkEmpresa = ?
+          AND m.id = ?
+          AND c.nome IN ('CPU', 'Memória', 'Disco')
+          AND cp.unidade_medida = '%'
+          AND cp.data_hora >= NOW() - INTERVAL ? HOUR
+        GROUP BY c.nome, DATE_FORMAT(cp.data_hora, '%Y-%m-%d %H:%i:00')
+        ORDER BY minuto ASC`;
+    return database.executar(instrucaoSql, [empresaId, maquinaId, horas]);
+}
+
+module.exports = { listarMaquinas, ultimasMetricas, seriePorComponente, disponibilidadePorEmpresa, alertasRecentes, maximosHistoricos, serieCpu, limitesCpu, alertasCpu, previsoesPorEmpresa, serieMinutoPorMaquina };
