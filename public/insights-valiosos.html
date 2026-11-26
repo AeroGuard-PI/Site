@@ -57,6 +57,12 @@
       <circle cx="8.5" cy="7" r="4" />
       <path d="M20 8v6M23 11h-6" />
     </symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24">
+      <path d="M4 19a9 9 0 1 1 16 0M12 13l4-4M12 19h.01" />
+    </symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24">
+      <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />
+    </symbol>
   </svg>
 
   <div class="dashboard-layout">
@@ -88,60 +94,141 @@
       </div>
     </aside>
 
-    <main class="dashboard-main" id="conteudo">
-      <header class="dashboard-header insights-header">
+    <main class="dashboard-main insights-main" id="conteudo">
+      <header class="dashboard-header">
         <div class="dashboard-header__host">
           <p class="mono-label">Análise Preditiva</p>
           <h1>Insights Valiosos</h1>
-          <p>Identifique degradação contínua na frota e antecipe quando o servidor atingirá o limite de alerta.</p>
+          <p>Antecipe degradação contínua na frota e visualize quando cada servidor atingirá o limite de alerta.</p>
         </div>
-        <span class="panel__meta" id="insights-atualizacao">Atualização automática a cada 30s</span>
       </header>
 
+      <section class="dashboard-servers insights-machine-selector" aria-label="Seleção de servidor">
+        <div class="grid panel panel--wide">
+          <div class="content">
+            <p class="mono-label">Servidor selecionado:</p>
+            <div class="insights-host-line">
+              <h2 class="dash__host" data-selected-host>Carregando servidor...</h2>
+              <span class="badge insights-badge--neutral" id="selected-badge">—</span>
+            </div>
+          </div>
+          <select id="machine-select" aria-label="Selecionar servidor">
+            <option value="">Carregando servidores...</option>
+          </select>
+        </div>
+      </section>
+
       <section class="dashboard-kpis" aria-label="Resumo preditivo da frota">
-        <dl class="kpis insights-kpis">
+        <dl class="kpis">
           <div class="kpi">
-            <dt class="kpi__label">Monitorados</dt>
+            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-server" /></svg>Monitorados</dt>
             <dd class="kpi__value" data-kpi="monitorados">—</dd>
-            <dd class="kpi__delta">Servidores na frota</dd>
+            <dd class="kpi__bar"><span data-kpi-bar="monitorados" style="width:0%"></span></dd>
+            <dd class="kpi__delta" data-kpi-info="monitorados">Servidores na frota</dd>
           </div>
           <div class="kpi">
-            <dt class="kpi__label">Risco Alto</dt>
+            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-trending-up" /></svg>Risco Alto</dt>
             <dd class="kpi__value insights-kpi--problem" data-kpi="riscoAlto">—</dd>
+            <dd class="kpi__bar"><span class="insights-bar--problem" data-kpi-bar="riscoAlto" style="width:0%"></span></dd>
             <dd class="kpi__delta">Ação imediata (≤ 60 min)</dd>
           </div>
           <div class="kpi">
-            <dt class="kpi__label">Atenção</dt>
+            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-activity" /></svg>Em Atenção</dt>
             <dd class="kpi__value insights-kpi--warning" data-kpi="atencao">—</dd>
+            <dd class="kpi__bar"><span class="insights-bar--warning" data-kpi-bar="atencao" style="width:0%"></span></dd>
             <dd class="kpi__delta">Degradação nas próximas 3h</dd>
           </div>
           <div class="kpi">
-            <dt class="kpi__label">Saudável</dt>
+            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-gauge" /></svg>Saudáveis</dt>
             <dd class="kpi__value insights-kpi--success" data-kpi="saudavel">—</dd>
+            <dd class="kpi__bar"><span class="insights-bar--success" data-kpi-bar="saudavel" style="width:0%"></span></dd>
             <dd class="kpi__delta">Sem tendência de falha</dd>
-          </div>
-          <div class="kpi">
-            <dt class="kpi__label">Sem Sinal</dt>
-            <dd class="kpi__value" data-kpi="semSinal">—</dd>
-            <dd class="kpi__delta">Coletor sem envio &gt; 30s</dd>
           </div>
         </dl>
       </section>
 
-      <section class="panel insights-diagnostico" aria-labelledby="diagnostico-titulo">
-        <div class="insights-diagnostico__row">
-          <div class="insights-diagnostico__info">
-            <div class="insights-diagnostico__topo">
-              <h2 class="panel__title" id="diagnostico-titulo">Diagnóstico principal: <span data-selected-host>—</span></h2>
-              <span class="badge insights-badge--neutral" id="selected-badge">—</span>
+      <div class="dashboard-grid insights-main-grid">
+        <section class="panel insights-chart-panel" aria-labelledby="grafico-titulo">
+          <div class="panel__head">
+            <h2 class="panel__title" id="grafico-titulo">Histórico (3h) e Projeção (2h)</h2>
+            <div class="segmented" role="group" aria-label="Selecionar componente do gráfico">
+              <button type="button" data-comp-tab="Memória" class="is-active" aria-pressed="true">Memória</button>
+              <button type="button" data-comp-tab="CPU" aria-pressed="false">CPU</button>
+              <button type="button" data-comp-tab="Disco" aria-pressed="false">Disco</button>
             </div>
-            <p class="insights-diagnostico__texto" id="diagnostico-principal">Carregando avaliação preditiva da frota...</p>
           </div>
-          <div class="insights-diagnostico__acoes">
-            <button type="button" class="btn btn--filled" id="btn-slack" disabled>Acionar Equipe no Slack</button>
+          <div class="legend" aria-label="Legenda do gráfico">
+            <span><i class="legend__swatch legend__swatch--mem" aria-hidden="true"></i>Histórico (3h)</span>
+            <span><i class="legend__swatch insights-swatch--projecao" aria-hidden="true"></i>Projeção (2h)</span>
+            <span><i class="legend__swatch insights-swatch--limite" aria-hidden="true"></i>Limite de alerta</span>
+            <span class="panel__meta insights-chart-meta" id="chart-subtitulo">—</span>
+          </div>
+          <div class="timeseries">
+            <canvas id="insights-chart" role="img" aria-label="Gráfico histórico de 3 horas e projeção de 2 horas"></canvas>
+          </div>
+          <p class="panel__meta insights-chart-feedback" id="chart-feedback">Carregando dados do gráfico...</p>
+        </section>
+
+        <section class="panel insights-diagnostico-panel" aria-labelledby="diagnostico-titulo">
+          <div class="panel__head">
+            <h2 class="panel__title" id="diagnostico-titulo">Diagnóstico e ação</h2>
+            <span class="panel__meta" id="insights-atualizacao">Auto 30s</span>
+          </div>
+          <ul class="alerts insights-alerts" id="diagnostico-lista">
+            <li class="text-muted">Carregando avaliação preditiva da frota...</li>
+          </ul>
+          <div class="insights-slack-box">
+            <button type="button" class="btn btn--filled btn--block" id="btn-slack" disabled>Acionar Equipe no Slack</button>
             <p class="panel__meta insights-slack-feedback" id="slack-feedback" aria-live="polite"></p>
           </div>
-        </div>
+        </section>
+      </div>
+
+      <section class="insights-cards" aria-label="Previsão por recurso do servidor selecionado">
+        <article class="panel insights-card is-active" data-resource-card="Memória" tabindex="0">
+          <div class="panel__head">
+            <h2 class="panel__title"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-memory" /></svg>Memória RAM</h2>
+            <span class="badge insights-badge--neutral" data-card-badge="Memória">—</span>
+          </div>
+          <p class="kpi__value" data-card-uso="Memória">—</p>
+          <div class="kpi__bar"><span data-card-bar="Memória" style="width:0%"></span></div>
+          <dl class="insights-card__meta">
+            <div><dt>Limiar</dt><dd data-card-limite="Memória">—</dd></div>
+            <div><dt>Ritmo</dt><dd data-card-taxa="Memória">—</dd></div>
+            <div><dt>Prazo</dt><dd data-card-prazo="Memória">—</dd></div>
+          </dl>
+          <p class="insights-card__diag" data-card-diag="Memória">Aguardando dados...</p>
+        </article>
+
+        <article class="panel insights-card" data-resource-card="CPU" tabindex="0">
+          <div class="panel__head">
+            <h2 class="panel__title"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-cpu" /></svg>CPU</h2>
+            <span class="badge insights-badge--neutral" data-card-badge="CPU">—</span>
+          </div>
+          <p class="kpi__value" data-card-uso="CPU">—</p>
+          <div class="kpi__bar"><span data-card-bar="CPU" style="width:0%"></span></div>
+          <dl class="insights-card__meta">
+            <div><dt>Limiar</dt><dd data-card-limite="CPU">—</dd></div>
+            <div><dt>Ritmo</dt><dd data-card-taxa="CPU">—</dd></div>
+            <div><dt>Prazo</dt><dd data-card-prazo="CPU">—</dd></div>
+          </dl>
+          <p class="insights-card__diag" data-card-diag="CPU">Aguardando dados...</p>
+        </article>
+
+        <article class="panel insights-card" data-resource-card="Disco" tabindex="0">
+          <div class="panel__head">
+            <h2 class="panel__title"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-hard-drive" /></svg>Disco</h2>
+            <span class="badge insights-badge--neutral" data-card-badge="Disco">—</span>
+          </div>
+          <p class="kpi__value" data-card-uso="Disco">—</p>
+          <div class="kpi__bar"><span data-card-bar="Disco" style="width:0%"></span></div>
+          <dl class="insights-card__meta">
+            <div><dt>Limiar</dt><dd data-card-limite="Disco">—</dd></div>
+            <div><dt>Ritmo</dt><dd data-card-taxa="Disco">—</dd></div>
+            <div><dt>Prazo</dt><dd data-card-prazo="Disco">—</dd></div>
+          </dl>
+          <p class="insights-card__diag" data-card-diag="Disco">Aguardando dados...</p>
+        </article>
       </section>
 
       <section class="panel insights-ranking-panel" aria-labelledby="ranking-titulo">
@@ -165,76 +252,6 @@
             </tbody>
           </table>
         </div>
-      </section>
-
-      <section class="insights-cards" aria-label="Previsão por recurso do servidor selecionado">
-        <article class="panel insights-card" data-resource-card="Memória">
-          <div class="panel__head">
-            <h2 class="panel__title"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-memory" /></svg> Memória RAM</h2>
-            <span class="badge insights-badge--neutral" data-card-badge="Memória">—</span>
-          </div>
-          <p class="insights-card__valor" data-card-uso="Memória">—</p>
-          <div class="kpi__bar"><span data-card-bar="Memória" style="width:0%"></span></div>
-          <dl class="insights-card__meta">
-            <div><dt>Limiar</dt><dd data-card-limite="Memória">—</dd></div>
-            <div><dt>Ritmo</dt><dd data-card-taxa="Memória">—</dd></div>
-            <div><dt>Prazo</dt><dd data-card-prazo="Memória">—</dd></div>
-          </dl>
-          <p class="insights-card__diag" data-card-diag="Memória">Aguardando dados...</p>
-        </article>
-
-        <article class="panel insights-card" data-resource-card="CPU">
-          <div class="panel__head">
-            <h2 class="panel__title"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-cpu" /></svg> CPU</h2>
-            <span class="badge insights-badge--neutral" data-card-badge="CPU">—</span>
-          </div>
-          <p class="insights-card__valor" data-card-uso="CPU">—</p>
-          <div class="kpi__bar"><span data-card-bar="CPU" style="width:0%"></span></div>
-          <dl class="insights-card__meta">
-            <div><dt>Limiar</dt><dd data-card-limite="CPU">—</dd></div>
-            <div><dt>Ritmo</dt><dd data-card-taxa="CPU">—</dd></div>
-            <div><dt>Prazo</dt><dd data-card-prazo="CPU">—</dd></div>
-          </dl>
-          <p class="insights-card__diag" data-card-diag="CPU">Aguardando dados...</p>
-        </article>
-
-        <article class="panel insights-card" data-resource-card="Disco">
-          <div class="panel__head">
-            <h2 class="panel__title"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-hard-drive" /></svg> Disco</h2>
-            <span class="badge insights-badge--neutral" data-card-badge="Disco">—</span>
-          </div>
-          <p class="insights-card__valor" data-card-uso="Disco">—</p>
-          <div class="kpi__bar"><span data-card-bar="Disco" style="width:0%"></span></div>
-          <dl class="insights-card__meta">
-            <div><dt>Limiar</dt><dd data-card-limite="Disco">—</dd></div>
-            <div><dt>Ritmo</dt><dd data-card-taxa="Disco">—</dd></div>
-            <div><dt>Prazo</dt><dd data-card-prazo="Disco">—</dd></div>
-          </dl>
-          <p class="insights-card__diag" data-card-diag="Disco">Aguardando dados...</p>
-        </article>
-      </section>
-
-      <section class="panel insights-chart-panel" aria-labelledby="grafico-titulo">
-        <div class="panel__head">
-          <div>
-            <h2 class="panel__title" id="grafico-titulo">Histórico de 3h e Projeção de 2h</h2>
-            <p class="panel__meta" id="chart-subtitulo">Série por minuto + tendência linear até o limite configurado</p>
-          </div>
-          <div class="insights-chart-tabs" role="group" aria-label="Selecionar componente do gráfico">
-            <button type="button" class="btn btn--secondary btn--sm is-active" data-comp-tab="Memória" aria-pressed="true">Memória</button>
-            <button type="button" class="btn btn--secondary btn--sm" data-comp-tab="CPU" aria-pressed="false">CPU</button>
-            <button type="button" class="btn btn--secondary btn--sm" data-comp-tab="Disco" aria-pressed="false">Disco</button>
-          </div>
-        </div>
-        <div class="legend" aria-label="Legenda do gráfico">
-          <span><i class="legend__swatch legend__swatch--mem" aria-hidden="true"></i>Histórico (3h)</span>
-          <span><i class="legend__swatch insights-swatch--projecao" aria-hidden="true"></i>Projeção (2h)</span>
-          <span><i class="legend__swatch insights-swatch--limite" aria-hidden="true"></i>Limite de alerta</span>
-        </div>
-        <div class="timeseries">
-          <canvas id="insights-chart" role="img" aria-label="Gráfico histórico de 3 horas e projeção de 2 horas"></canvas>
-        </div>
-        <p class="panel__meta" id="chart-feedback">Carregando dados do gráfico...</p>
       </section>
     </main>
   </div>

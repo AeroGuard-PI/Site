@@ -2,8 +2,10 @@
   "use strict";
 
   const empresaId = sessionStorage.EMPRESA_ID;
+  const storageKey = `aeroguard.dashboard.maquina.${empresaId}`;
+  const select = document.querySelector("#machine-select");
   const rankingBody = document.querySelector("#ranking-body");
-  const diagnosticoTexto = document.querySelector("#diagnostico-principal");
+  const diagnosticoLista = document.querySelector("#diagnostico-lista");
   const selectedHost = document.querySelector("[data-selected-host]");
   const selectedBadge = document.querySelector("#selected-badge");
   const btnSlack = document.querySelector("#btn-slack");
@@ -18,11 +20,11 @@
   let carregando = false;
 
   const ROTULOS_ESTADO = {
-    RISCO_ALTO: { texto: "Risco Alto", classe: "badge insights-badge--danger" },
-    ATENCAO: { texto: "Atenção", classe: "badge insights-badge--warning" },
-    CALIBRANDO: { texto: "Calibrando", classe: "badge insights-badge--neutral" },
-    SEM_SINAL: { texto: "Sem Sinal", classe: "badge insights-badge--neutral" },
-    SAUDAVEL: { texto: "Saudável", classe: "badge badge--success" }
+    RISCO_ALTO: { texto: "Risco Alto", classe: "badge insights-badge--danger", bar: "insights-bar--problem" },
+    ATENCAO: { texto: "Atenção", classe: "badge insights-badge--warning", bar: "insights-bar--warning" },
+    CALIBRANDO: { texto: "Calibrando", classe: "badge insights-badge--neutral", bar: "" },
+    SEM_SINAL: { texto: "Sem Sinal", classe: "badge insights-badge--neutral", bar: "" },
+    SAUDAVEL: { texto: "Saudável", classe: "badge badge--success", bar: "insights-bar--success" }
   };
 
   const formatarHora = (iso) => {
@@ -48,34 +50,110 @@
     return `${sinal}${Number(taxa).toFixed(1)}%/h`;
   };
 
+  const clampPct = (valor) => Math.max(0, Math.min(100, Number(valor) || 0));
+
   function aplicarBadge(elemento, estado) {
     const info = ROTULOS_ESTADO[estado] || ROTULOS_ESTADO.CALIBRANDO;
     elemento.className = info.classe;
     elemento.textContent = info.texto;
   }
 
+  function preencherSelect(ranking, selecionadaId) {
+    select.replaceChildren();
+    if (!ranking.length) {
+      select.add(new Option("Nenhum servidor disponível", ""));
+      return;
+    }
+    ranking.forEach((item) => {
+      select.add(new Option(item.hostname, String(item.id)));
+    });
+    if (selecionadaId) {
+      select.value = String(selecionadaId);
+    }
+  }
+
+  function adicionarAlerta(lista, titulo, texto, variante = "info") {
+    const li = document.createElement("li");
+    li.className = "alert";
+    li.innerHTML = `<span class="alert__icon alert__icon--${variante}" aria-hidden="true">i</span><div class="alert__text"><strong></strong><p></p></div>`;
+    li.querySelector("strong").textContent = titulo;
+    li.querySelector("p").textContent = texto;
+    lista.append(li);
+  }
+
+  function recomendacaoParaEstado(selecionada) {
+    const prazo = formatarPrazo(selecionada.minutos_restantes, selecionada.estado);
+    const comp = selecionada.componente_principal || "sistema";
+    if (selecionada.estado === "RISCO_ALTO") {
+      return `Ação imediata em ${comp} (prazo ${prazo}). Acione a equipe no Slack e inspecione processos consumidores.`;
+    }
+    if (selecionada.estado === "ATENCAO") {
+      return `Monitore ${comp} de perto (prazo ${prazo}). Avalie alívio de carga antes de atingir o limite.`;
+    }
+    if (selecionada.estado === "SEM_SINAL") {
+      return "Verifique se o agente coletor está em execução neste servidor.";
+    }
+    if (selecionada.estado === "CALIBRANDO") {
+      return "Aguardando janela mínima de coletas para estabilizar a projeção linear.";
+    }
+    return "Operação estável sem necessidade de intervenção imediata.";
+  }
+
   function renderizarKpis(kpis) {
-    document.querySelector('[data-kpi="monitorados"]').textContent = kpis.monitorados ?? 0;
-    document.querySelector('[data-kpi="riscoAlto"]').textContent = kpis.riscoAlto ?? 0;
-    document.querySelector('[data-kpi="atencao"]').textContent = kpis.atencao ?? 0;
-    document.querySelector('[data-kpi="saudavel"]').textContent = kpis.saudavel ?? 0;
-    document.querySelector('[data-kpi="semSinal"]').textContent = kpis.semSinal ?? 0;
+    const monitorados = kpis.monitorados ?? 0;
+    const riscoAlto = kpis.riscoAlto ?? 0;
+    const atencao = kpis.atencao ?? 0;
+    const saudavel = kpis.saudavel ?? 0;
+    const semSinal = kpis.semSinal ?? 0;
+    const base = Math.max(1, monitorados);
+
+    document.querySelector('[data-kpi="monitorados"]').textContent = monitorados;
+    document.querySelector('[data-kpi="riscoAlto"]').textContent = riscoAlto;
+    document.querySelector('[data-kpi="atencao"]').textContent = atencao;
+    document.querySelector('[data-kpi="saudavel"]').textContent = saudavel;
+
+    document.querySelector('[data-kpi-bar="monitorados"]').style.width = `${monitorados ? clampPct(((monitorados - semSinal) * 100) / base) : 0}%`;
+    document.querySelector('[data-kpi-bar="riscoAlto"]').style.width = `${clampPct((riscoAlto * 100) / base)}%`;
+    document.querySelector('[data-kpi-bar="atencao"]').style.width = `${clampPct((atencao * 100) / base)}%`;
+    document.querySelector('[data-kpi-bar="saudavel"]').style.width = `${clampPct((saudavel * 100) / base)}%`;
+
+    document.querySelector('[data-kpi-info="monitorados"]').textContent = semSinal > 0
+      ? `${semSinal} sem sinal (> 30s)`
+      : "Todos enviando telemetria";
   }
 
   function renderizarDiagnostico(selecionada) {
+    diagnosticoLista.replaceChildren();
     if (!selecionada) {
       selectedHost.textContent = "Nenhum servidor";
       aplicarBadge(selectedBadge, "SEM_SINAL");
-      diagnosticoTexto.textContent = "Nenhuma máquina cadastrada para esta empresa.";
+      adicionarAlerta(diagnosticoLista, "Sem servidores", "Nenhuma máquina cadastrada para esta empresa.", "info");
       btnSlack.disabled = true;
       return;
     }
 
     selectedHost.textContent = selecionada.hostname;
     aplicarBadge(selectedBadge, selecionada.estado);
-    diagnosticoTexto.textContent = selecionada.diagnostico_principal;
+
+    const variante = selecionada.estado === "RISCO_ALTO" || selecionada.estado === "ATENCAO"
+      ? "warning"
+      : selecionada.estado === "SAUDAVEL"
+        ? "success"
+        : "info";
+
+    adicionarAlerta(diagnosticoLista, "Situação atual", selecionada.diagnostico_principal, variante);
+    adicionarAlerta(diagnosticoLista, "Recomendação", recomendacaoParaEstado(selecionada), variante);
+
     const acionavel = selecionada.estado === "RISCO_ALTO" || selecionada.estado === "ATENCAO";
     btnSlack.disabled = !acionavel;
+  }
+
+  function selecionarMaquina(id) {
+    if (!id || Number(maquinaSelecionadaId) === Number(id)) return;
+    maquinaSelecionadaId = id;
+    localStorage.setItem(storageKey, String(id));
+    slackFeedback.textContent = "";
+    carregar();
   }
 
   function renderizarRanking(ranking, selecionadaId) {
@@ -113,17 +191,11 @@
 
       tr.append(tdHost, tdEstado, tdComp, tdPrazo, tdDiag);
 
-      const selecionar = () => {
-        if (Number(maquinaSelecionadaId) === Number(item.id)) return;
-        maquinaSelecionadaId = item.id;
-        slackFeedback.textContent = "";
-        carregar();
-      };
-      tr.addEventListener("click", selecionar);
+      tr.addEventListener("click", () => selecionarMaquina(item.id));
       tr.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          selecionar();
+          selecionarMaquina(item.id);
         }
       });
 
@@ -131,8 +203,22 @@
     });
   }
 
+  function selecionarComponente(nome) {
+    componenteAtivo = nome;
+    document.querySelectorAll("[data-comp-tab]").forEach((btn) => {
+      const ativo = btn.dataset.compTab === nome;
+      btn.classList.toggle("is-active", ativo);
+      btn.setAttribute("aria-pressed", String(ativo));
+    });
+    document.querySelectorAll("[data-resource-card]").forEach((card) => {
+      card.classList.toggle("is-active", card.dataset.resourceCard === nome);
+    });
+    renderizarGrafico();
+  }
+
   function renderizarCards(selecionada) {
     ["Memória", "CPU", "Disco"].forEach((nome) => {
+      const card = document.querySelector(`[data-resource-card="${nome}"]`);
       const recurso = selecionada && selecionada.recursos && selecionada.recursos[nome];
       const badge = document.querySelector(`[data-card-badge="${nome}"]`);
       const usoEl = document.querySelector(`[data-card-uso="${nome}"]`);
@@ -142,9 +228,12 @@
       const prazoEl = document.querySelector(`[data-card-prazo="${nome}"]`);
       const diagEl = document.querySelector(`[data-card-diag="${nome}"]`);
 
+      card.classList.toggle("is-active", componenteAtivo === nome);
+
       if (!recurso) {
         aplicarBadge(badge, "CALIBRANDO");
         usoEl.textContent = "—";
+        barEl.className = "";
         barEl.style.width = "0%";
         limiteEl.textContent = "80%";
         taxaEl.textContent = "—";
@@ -153,10 +242,11 @@
         return;
       }
 
+      const infoEstado = ROTULOS_ESTADO[recurso.estado] || ROTULOS_ESTADO.CALIBRANDO;
       aplicarBadge(badge, recurso.estado);
       usoEl.textContent = recurso.uso_atual !== null ? `${recurso.uso_atual.toFixed(1)}%` : "—";
-      const pct = recurso.uso_atual !== null ? Math.max(0, Math.min(100, recurso.uso_atual)) : 0;
-      barEl.style.width = `${pct}%`;
+      barEl.className = infoEstado.bar;
+      barEl.style.width = `${recurso.uso_atual !== null ? clampPct(recurso.uso_atual) : 0}%`;
       limiteEl.textContent = `${recurso.limite_alerta}%`;
       taxaEl.textContent = formatarTaxa(recurso.taxa_hora);
       prazoEl.textContent = formatarPrazo(recurso.minutos_restantes, recurso.estado);
@@ -165,7 +255,10 @@
   }
 
   function renderizarGrafico() {
-    if (chart) chart.destroy();
+    if (chart) {
+      chart.destroy();
+      chart = null;
+    }
     if (!ultimoPayload || !ultimoPayload.selecionada) {
       chartFeedback.textContent = "Selecione um servidor para visualizar o histórico e a projeção.";
       return;
@@ -177,8 +270,8 @@
     const limite = recurso ? recurso.limite_alerta : 80;
 
     if (!historico.length) {
-      chartFeedback.textContent = `Sem capturas recentes de ${componenteAtivo} nas últimas 3 horas.`;
       chartSubtitulo.textContent = `${ultimoPayload.selecionada.hostname} · ${componenteAtivo}`;
+      chartFeedback.textContent = `Sem capturas recentes de ${componenteAtivo} nas últimas 3 horas.`;
       return;
     }
 
@@ -262,13 +355,14 @@
       }
     });
 
-    chartSubtitulo.textContent = `${ultimoPayload.selecionada.hostname} · ${componenteAtivo} (últimas 3h + próximas 2h)`;
+    chartSubtitulo.textContent = `${ultimoPayload.selecionada.hostname} · ${componenteAtivo}`;
     chartFeedback.textContent = recurso ? recurso.diagnostico : "Projeção calculada pelo worker preditivo.";
   }
 
   async function carregar() {
     if (!empresaId) {
-      diagnosticoTexto.textContent = "Faça login para consultar os insights preditivos.";
+      diagnosticoLista.replaceChildren();
+      adicionarAlerta(diagnosticoLista, "Sessão expirada", "Faça login para consultar os insights preditivos.", "warning");
       return;
     }
     if (carregando) return;
@@ -286,28 +380,38 @@
         maquinaSelecionadaId = dados.selecionada.id;
       }
 
+      preencherSelect(dados.ranking || [], maquinaSelecionadaId);
       renderizarKpis(dados.kpis);
       renderizarDiagnostico(dados.selecionada);
       renderizarRanking(dados.ranking, maquinaSelecionadaId);
       renderizarCards(dados.selecionada);
       renderizarGrafico();
     } catch (erro) {
-      diagnosticoTexto.textContent = erro.message;
+      diagnosticoLista.replaceChildren();
+      adicionarAlerta(diagnosticoLista, "Erro ao carregar", erro.message, "warning");
       chartFeedback.textContent = erro.message;
     } finally {
       carregando = false;
     }
   }
 
+  document.querySelectorAll("[data-user-name]").forEach((el) => {
+    el.textContent = sessionStorage.NOME_USUARIO || "Usuário";
+  });
+
+  select.addEventListener("change", () => selecionarMaquina(select.value));
+
   document.querySelectorAll("[data-comp-tab]").forEach((botao) => {
-    botao.addEventListener("click", () => {
-      componenteAtivo = botao.dataset.compTab;
-      document.querySelectorAll("[data-comp-tab]").forEach((outro) => {
-        const ativo = outro === botao;
-        outro.classList.toggle("is-active", ativo);
-        outro.setAttribute("aria-pressed", String(ativo));
-      });
-      renderizarGrafico();
+    botao.addEventListener("click", () => selecionarComponente(botao.dataset.compTab));
+  });
+
+  document.querySelectorAll("[data-resource-card]").forEach((card) => {
+    card.addEventListener("click", () => selecionarComponente(card.dataset.resourceCard));
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selecionarComponente(card.dataset.resourceCard);
+      }
     });
   });
 
