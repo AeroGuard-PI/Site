@@ -22,6 +22,27 @@ function idMaquinaValido(valor) {
     return valor === undefined || valor === "" || (Number.isInteger(Number(valor)) && Number(valor) > 0);
 }
 
+function converterIdMaquina(valor) {
+    if (valor) {
+        return Number(valor);
+    }
+    return null;
+}
+
+function converterNumeroOuPadrao(valor, padrao) {
+    if (valor !== null && valor !== undefined) {
+        return Number(valor);
+    }
+    return padrao;
+}
+
+function obterPrioridadeEstado(estado) {
+    if (PRIORIDADE_ESTADO[estado] !== undefined) {
+        return PRIORIDADE_ESTADO[estado];
+    }
+    return 9;
+}
+
 function obterJanelaPeriodo(periodo) {
     var horas = { "1h": 1, "6h": 6, "24h": 24, "7d": 168, "30d": 720 }[periodo] || 24;
     var dataFinal = new Date();
@@ -32,7 +53,7 @@ function obterJanelaPeriodo(periodo) {
 
 function dashboard(req, res) {
     var empresaId = Number(req.params.empresaId);
-    var maquinaId = req.query.maquinaId ? Number(req.query.maquinaId) : null;
+    var maquinaId = converterIdMaquina(req.query.maquinaId);
     if (!empresaValida(empresaId) || !idMaquinaValido(req.query.maquinaId)) return res.status(400).json({ mensagem: "Identificador inválido." });
     var dataInicial = obterPeriodo(req.query.periodo);
     monitoramentoModel.listarMaquinas(empresaId).then(function (maquinas) {
@@ -72,7 +93,7 @@ function visaoGeral(req, res) {
 
 function analiseCpu(req, res) {
     var empresaId = Number(req.params.empresaId);
-    var maquinaId = req.query.maquinaId ? Number(req.query.maquinaId) : null;
+    var maquinaId = converterIdMaquina(req.query.maquinaId);
     if (!empresaValida(empresaId) || !idMaquinaValido(req.query.maquinaId)) {
         return res.status(400).json({ mensagem: "Identificador inválido." });
     }
@@ -109,77 +130,418 @@ function resumirMaquina(id, hostname, so, linhas) {
 
     linhas.forEach(function (linha) {
         var estado = linha.estado || "CALIBRANDO";
+        var usoAtual = converterNumeroOuPadrao(linha.uso_atual, null);
+        var limiteAlerta = converterNumeroOuPadrao(linha.limite_alerta, 80);
+        var margemLimite = null;
+        if (usoAtual !== null && !Number.isNaN(usoAtual)) {
+            margemLimite = Number((limiteAlerta - usoAtual).toFixed(1));
+        }
+
         var item = {
             componente: linha.componente,
-            uso_atual: linha.uso_atual !== null && linha.uso_atual !== undefined ? Number(linha.uso_atual) : null,
-            taxa_hora: linha.taxa_hora !== null && linha.taxa_hora !== undefined ? Number(linha.taxa_hora) : null,
-            limite_alerta: linha.limite_alerta !== null && linha.limite_alerta !== undefined ? Number(linha.limite_alerta) : 80,
-            minutos_restantes: linha.minutos_restantes !== null && linha.minutos_restantes !== undefined ? Number(linha.minutos_restantes) : null,
+            uso_atual: usoAtual,
+            taxa_hora: converterNumeroOuPadrao(linha.taxa_hora, null),
+            limite_alerta: limiteAlerta,
+            margem_limite: margemLimite,
+            variacao_1h: null,
+            minutos_restantes: converterNumeroOuPadrao(linha.minutos_restantes, null),
             estado: estado,
             diagnostico: linha.diagnostico || "Aguardando cálculo do worker preditivo"
         };
         recursos[linha.componente] = item;
+
         if (linha.atualizado_em && (!atualizadoEm || new Date(linha.atualizado_em) > new Date(atualizadoEm))) {
             atualizadoEm = linha.atualizado_em;
         }
-        if ((PRIORIDADE_ESTADO[estado] ?? 9) < (PRIORIDADE_ESTADO[piorEstado] ?? 9)) {
+
+        if (obterPrioridadeEstado(estado) < obterPrioridadeEstado(piorEstado)) {
             piorEstado = estado;
             recursoPrincipal = item;
-        } else if (estado === piorEstado && item.minutos_restantes !== null) {
-            if (!recursoPrincipal || recursoPrincipal.minutos_restantes === null || item.minutos_restantes < recursoPrincipal.minutos_restantes) {
-                recursoPrincipal = item;
+        } else if (estado === piorEstado) {
+            if (item.minutos_restantes !== null) {
+                if (!recursoPrincipal || recursoPrincipal.minutos_restantes === null || item.minutos_restantes < recursoPrincipal.minutos_restantes) {
+                    recursoPrincipal = item;
+                }
+            } else if (piorEstado === "SAUDAVEL" && item.margem_limite !== null) {
+                if (!recursoPrincipal || recursoPrincipal.margem_limite === null || item.margem_limite < recursoPrincipal.margem_limite) {
+                    recursoPrincipal = item;
+                }
             }
         }
+
         if (item.minutos_restantes !== null && (menorPrazo === null || item.minutos_restantes < menorPrazo)) {
             menorPrazo = item.minutos_restantes;
         }
     });
 
     var principal = recursoPrincipal || recursos["Memória"] || recursos["CPU"] || recursos["Disco"];
+    var componentePrincipal = null;
+    var diagnosticoPrincipal = "Sem dados preditivos disponíveis";
+    if (principal) {
+        componentePrincipal = principal.componente;
+        diagnosticoPrincipal = principal.diagnostico;
+    }
+
     return {
         id: id,
         hostname: hostname,
         so: so,
         estado: piorEstado,
         minutos_restantes: menorPrazo,
-        componente_principal: principal ? principal.componente : null,
-        diagnostico_principal: principal ? principal.diagnostico : "Sem dados preditivos disponíveis",
+        componente_principal: componentePrincipal,
+        diagnostico_principal: diagnosticoPrincipal,
         atualizado_em: atualizadoEm,
+        exposicao_24h: { minutos_em_risco: 0, alertas_24h: 0, pico_24h: null },
         recursos: recursos
     };
 }
 
 function gerarProjecao2h(recursos, ultimoMinuto) {
-    var base = ultimoMinuto
-        ? new Date(String(ultimoMinuto).replace(" ", "T").replace(/Z$/, "") + "Z")
-        : new Date();
+    // Adiciona Z apenas para somar minutos em UTC sem deslocar o horário local vindo do MySQL.
+    var base;
+    if (ultimoMinuto) {
+        base = new Date(String(ultimoMinuto).replace(" ", "T").replace(/Z$/, "") + "Z");
+    } else {
+        base = new Date();
+    }
+
+    var componentes = ["CPU", "Memória", "Disco"];
     var projecoes = { CPU: [], "Memória": [], Disco: [] };
-    ["CPU", "Memória", "Disco"].forEach(function (nome) {
+
+    // Gera 120 passos de 1 minuto para manter a mesma escala temporal do histórico de 3 horas.
+    for (var i = 0; i < componentes.length; i++) {
+        var nome = componentes[i];
         var recurso = recursos[nome];
         if (!recurso || recurso.uso_atual === null || recurso.taxa_hora === null || recurso.estado === "CALIBRANDO" || recurso.estado === "SEM_SINAL") {
-            return;
+            continue;
         }
-        for (var passo = 0; passo <= 12; passo++) {
-            var minutos = passo * 10;
+
+        // Queda pós-pico mantém projeção horizontal no nível atual para não extrapolar até 0%.
+        var taxaProjetada = recurso.taxa_hora;
+        if (taxaProjetada < 0) {
+            taxaProjetada = 0;
+        }
+
+        for (var minutos = 0; minutos <= 120; minutos++) {
             var instante = new Date(base.getTime() + minutos * 60000);
-            var valor = Math.max(0, Math.min(100, Number((recurso.uso_atual + (recurso.taxa_hora * minutos) / 60).toFixed(2))));
+            var valorProjetado = recurso.uso_atual + (taxaProjetada * minutos) / 60;
+            var valorLimitado = Math.max(0, Math.min(100, Number(valorProjetado.toFixed(2))));
             projecoes[nome].push({
                 minuto: instante.toISOString().slice(0, 16).replace("T", " ") + ":00",
-                valor: valor
+                valor: valorLimitado
             });
         }
-    });
+    }
+
     return projecoes;
+}
+
+function obterMenorMargem(maquina) {
+    var recursos = maquina && maquina.recursos;
+    if (!recursos) {
+        return null;
+    }
+    var componentes = ["Memória", "CPU", "Disco"];
+    var menor = null;
+    for (var i = 0; i < componentes.length; i++) {
+        var recurso = recursos[componentes[i]];
+        if (!recurso) {
+            continue;
+        }
+        var margem = recurso.margem_limite;
+        if (margem === null || margem === undefined) {
+            if (recurso.uso_atual !== null && recurso.uso_atual !== undefined) {
+                var limite = converterNumeroOuPadrao(recurso.limite_alerta, 80);
+                margem = Number((limite - Number(recurso.uso_atual)).toFixed(1));
+            }
+        }
+        if (margem !== null && margem !== undefined && !Number.isNaN(Number(margem))) {
+            var valorMargem = Number(margem);
+            if (menor === null || valorMargem < menor) {
+                menor = valorMargem;
+            }
+        }
+    }
+    return menor;
+}
+
+function obterMaiorUso(maquina) {
+    var recursos = maquina && maquina.recursos;
+    if (!recursos) {
+        return -1;
+    }
+    if (maquina.componente_principal && recursos[maquina.componente_principal]) {
+        var principal = recursos[maquina.componente_principal];
+        if (principal.uso_atual !== null && principal.uso_atual !== undefined) {
+            return Number(principal.uso_atual);
+        }
+    }
+    var componentes = ["Memória", "CPU", "Disco"];
+    var maior = -1;
+    for (var i = 0; i < componentes.length; i++) {
+        var recurso = recursos[componentes[i]];
+        if (recurso && recurso.uso_atual !== null && recurso.uso_atual !== undefined) {
+            var valor = Number(recurso.uso_atual);
+            if (valor > maior) {
+                maior = valor;
+            }
+        }
+    }
+    return maior;
+}
+
+function obterMinutosExposicao(maquina) {
+    if (maquina && maquina.exposicao_24h && maquina.exposicao_24h.minutos_em_risco !== undefined && maquina.exposicao_24h.minutos_em_risco !== null) {
+        return Number(maquina.exposicao_24h.minutos_em_risco) || 0;
+    }
+    return 0;
+}
+
+function obterGrupoRanking(maquina) {
+    var estado = maquina.estado;
+    var prazo = maquina.minutos_restantes;
+    if (estado === "RISCO_ALTO") {
+        if (prazo !== null && prazo !== undefined && Number(prazo) > 0) {
+            return 0;
+        }
+        return 2;
+    }
+    if (estado === "ATENCAO") {
+        if (prazo !== null && prazo !== undefined && Number(prazo) > 0) {
+            return 1;
+        }
+        return 3;
+    }
+    if (estado === "SEM_SINAL") {
+        return 4;
+    }
+    return 5;
+}
+
+function compararMaquinasNoRanking(maquinaA, maquinaB) {
+    var grupoA = obterGrupoRanking(maquinaA);
+    var grupoB = obterGrupoRanking(maquinaB);
+    if (grupoA !== grupoB) {
+        return grupoA - grupoB;
+    }
+
+    if (grupoA === 0 || grupoA === 1) {
+        var prazoA = Number(maquinaA.minutos_restantes);
+        var prazoB = Number(maquinaB.minutos_restantes);
+        if (prazoA !== prazoB) {
+            return prazoA - prazoB;
+        }
+    } else if (grupoA === 2 || grupoA === 3) {
+        var usoA = obterMaiorUso(maquinaA);
+        var usoB = obterMaiorUso(maquinaB);
+        if (usoA !== usoB) {
+            return usoB - usoA;
+        }
+        var expA = obterMinutosExposicao(maquinaA);
+        var expB = obterMinutosExposicao(maquinaB);
+        if (expA !== expB) {
+            return expB - expA;
+        }
+    } else if (grupoA === 4) {
+        var expSemA = obterMinutosExposicao(maquinaA);
+        var expSemB = obterMinutosExposicao(maquinaB);
+        if (expSemA !== expSemB) {
+            return expSemB - expSemA;
+        }
+    } else {
+        var margemA = obterMenorMargem(maquinaA);
+        var margemB = obterMenorMargem(maquinaB);
+        var ordemMargemA = Number.MAX_SAFE_INTEGER;
+        if (margemA !== null) {
+            ordemMargemA = margemA;
+        }
+        var ordemMargemB = Number.MAX_SAFE_INTEGER;
+        if (margemB !== null) {
+            ordemMargemB = margemB;
+        }
+        if (ordemMargemA !== ordemMargemB) {
+            return ordemMargemA - ordemMargemB;
+        }
+        var estadoA = obterPrioridadeEstado(maquinaA.estado);
+        var estadoB = obterPrioridadeEstado(maquinaB.estado);
+        if (estadoA !== estadoB) {
+            return estadoA - estadoB;
+        }
+    }
+
+    return String(maquinaA.hostname || "").localeCompare(String(maquinaB.hostname || ""));
+}
+
+function calcularKpisDaFrota(ranking) {
+    var kpis = {
+        monitorados: ranking.length,
+        riscoAlto: 0,
+        atencao: 0,
+        saudavel: 0,
+        calibrando: 0,
+        semSinal: 0,
+        problemasCronicos: 0,
+        minutosExposicaoTotal: 0,
+        margemCurta: 0,
+        percentualSemSinal: 0
+    };
+    for (var i = 0; i < ranking.length; i++) {
+        var maquina = ranking[i];
+        var estado = maquina.estado;
+        if (estado === "RISCO_ALTO") {
+            kpis.riscoAlto += 1;
+        } else if (estado === "ATENCAO") {
+            kpis.atencao += 1;
+        } else if (estado === "CALIBRANDO") {
+            kpis.calibrando += 1;
+        } else if (estado === "SEM_SINAL") {
+            kpis.semSinal += 1;
+        } else if (estado === "SAUDAVEL") {
+            kpis.saudavel += 1;
+            var menorMargem = obterMenorMargem(maquina);
+            if (menorMargem !== null && menorMargem <= 10) {
+                kpis.margemCurta += 1;
+            }
+        }
+
+        var minutosExposicao = obterMinutosExposicao(maquina);
+        kpis.minutosExposicaoTotal += minutosExposicao;
+        if (minutosExposicao >= 15) {
+            kpis.problemasCronicos += 1;
+        }
+    }
+    kpis.percentualSemSinal = Math.round((kpis.semSinal / Math.max(1, kpis.monitorados)) * 1000) / 10;
+    return kpis;
+}
+
+function formatarTaxaParaSlack(taxaHora) {
+    if (taxaHora === null || taxaHora === undefined) {
+        return "-";
+    }
+    var valorTaxa = Number(taxaHora);
+    if (Math.abs(valorTaxa) < 0.05) {
+        return "0.0%/h";
+    }
+    var sinal = "";
+    if (valorTaxa > 0) {
+        sinal = "+";
+    }
+    return sinal + valorTaxa.toFixed(1) + "%/h";
+}
+
+function montarMensagemSlack(resumo) {
+    var componentes = ["Memória", "CPU", "Disco"];
+    var linhasDetalhes = [];
+
+    for (var i = 0; i < componentes.length; i++) {
+        var nome = componentes[i];
+        var recurso = resumo.recursos[nome];
+        if (!recurso) {
+            continue;
+        }
+
+        var textoUso = "-";
+        if (recurso.uso_atual !== null) {
+            textoUso = recurso.uso_atual.toFixed(1) + "%";
+        }
+        var textoTaxa = formatarTaxaParaSlack(recurso.taxa_hora);
+        linhasDetalhes.push("• *" + nome + ":* " + textoUso + " (" + textoTaxa + "): " + recurso.diagnostico);
+    }
+
+    return "*[AeroGuard] Alerta Preditivo*\n"
+        + "*Servidor:* " + resumo.hostname + "\n"
+        + "*Estado:* " + resumo.estado + "\n"
+        + "*Diagnóstico principal:* " + resumo.diagnostico_principal + "\n"
+        + linhasDetalhes.join("\n");
+}
+
+function montarExposicao24h(linhas) {
+    if (!linhas || !linhas.length) {
+        return { minutos_em_risco: 0, alertas_24h: 0, pico_24h: null };
+    }
+    var registro = linhas[0] || {};
+    var minutos = Math.round(converterNumeroOuPadrao(registro.minutos_em_risco, 0));
+    var alertas = Math.round(converterNumeroOuPadrao(registro.alertas_24h, 0));
+    if (Number.isNaN(minutos) || minutos < 0) {
+        minutos = 0;
+    }
+    if (Number.isNaN(alertas) || alertas < 0) {
+        alertas = 0;
+    }
+
+    var pico = null;
+    if (registro.pico_24h !== null && registro.pico_24h !== undefined && registro.pico_24h !== "") {
+        var picoNumero = Number(registro.pico_24h);
+        if (!Number.isNaN(picoNumero) && picoNumero >= 0) {
+            pico = Number(picoNumero.toFixed(1));
+        }
+    }
+
+    return {
+        minutos_em_risco: minutos,
+        alertas_24h: alertas,
+        pico_24h: pico
+    };
+}
+
+function enriquecerFrota(ranking, exposicoesLinhas, variacoesLinhas) {
+    var mapaExposicao = {};
+    var linhasExpo = exposicoesLinhas || [];
+    for (var i = 0; i < linhasExpo.length; i++) {
+        var rowExpo = linhasExpo[i];
+        mapaExposicao[Number(rowExpo.maquina_id)] = montarExposicao24h([rowExpo]);
+    }
+
+    var mapaVariacao = {};
+    var linhasVar = variacoesLinhas || [];
+    for (var j = 0; j < linhasVar.length; j++) {
+        var rowVar = linhasVar[j];
+        if (rowVar.variacao_1h !== null && rowVar.variacao_1h !== undefined && !Number.isNaN(Number(rowVar.variacao_1h))) {
+            mapaVariacao[Number(rowVar.maquina_id) + "|" + rowVar.componente] = Number(Number(rowVar.variacao_1h).toFixed(1));
+        }
+    }
+
+    var componentes = ["Memória", "CPU", "Disco"];
+    for (var k = 0; k < ranking.length; k++) {
+        var maquina = ranking[k];
+        if (mapaExposicao[Number(maquina.id)]) {
+            maquina.exposicao_24h = mapaExposicao[Number(maquina.id)];
+        } else {
+            maquina.exposicao_24h = montarExposicao24h([]);
+        }
+        for (var c = 0; c < componentes.length; c++) {
+            var nomeComp = componentes[c];
+            var recurso = maquina.recursos && maquina.recursos[nomeComp];
+            if (!recurso) {
+                continue;
+            }
+            var chave = Number(maquina.id) + "|" + nomeComp;
+            if (mapaVariacao[chave] !== undefined) {
+                recurso.variacao_1h = mapaVariacao[chave];
+            } else {
+                recurso.variacao_1h = null;
+            }
+        }
+    }
+    return ranking;
 }
 
 function preditiva(req, res) {
     var empresaId = Number(req.params.empresaId);
-    var maquinaId = req.query.maquinaId ? Number(req.query.maquinaId) : null;
+    var maquinaId = converterIdMaquina(req.query.maquinaId);
     if (!empresaValida(empresaId) || !idMaquinaValido(req.query.maquinaId)) {
         return res.status(400).json({ mensagem: "Identificador inválido." });
     }
 
-    monitoramentoModel.previsoesPorEmpresa(empresaId).then(function (linhas) {
+    Promise.all([
+        monitoramentoModel.previsoesPorEmpresa(empresaId),
+        monitoramentoModel.exposicaoRisco24hEmpresa(empresaId),
+        monitoramentoModel.variacao1hEmpresa(empresaId)
+    ]).then(function (lote) {
+        var linhas = lote[0];
+        var exposicoesLinhas = lote[1];
+        var variacoesLinhas = lote[2];
+
         var agrupado = {};
         linhas.forEach(function (linha) {
             if (!agrupado[linha.maquina_id]) {
@@ -190,26 +552,20 @@ function preditiva(req, res) {
 
         var ranking = Object.values(agrupado).map(function (grupo) {
             return resumirMaquina(grupo.id, grupo.hostname, grupo.so, grupo.linhas);
-        }).sort(function (a, b) {
-            var diffEstado = (PRIORIDADE_ESTADO[a.estado] ?? 9) - (PRIORIDADE_ESTADO[b.estado] ?? 9);
-            if (diffEstado !== 0) return diffEstado;
-            var prazoA = a.minutos_restantes === null ? Number.MAX_SAFE_INTEGER : a.minutos_restantes;
-            var prazoB = b.minutos_restantes === null ? Number.MAX_SAFE_INTEGER : b.minutos_restantes;
-            if (prazoA !== prazoB) return prazoA - prazoB;
-            return a.hostname.localeCompare(b.hostname);
         });
+        enriquecerFrota(ranking, exposicoesLinhas, variacoesLinhas);
+        ranking.sort(compararMaquinasNoRanking);
 
-        var kpis = { monitorados: ranking.length, riscoAlto: 0, atencao: 0, saudavel: 0, semSinal: 0 };
-        ranking.forEach(function (item) {
-            if (item.estado === "RISCO_ALTO") kpis.riscoAlto += 1;
-            else if (item.estado === "ATENCAO") kpis.atencao += 1;
-            else if (item.estado === "SEM_SINAL") kpis.semSinal += 1;
-            else if (item.estado === "SAUDAVEL") kpis.saudavel += 1;
-        });
-
-        var selecionada = (maquinaId && ranking.find(function (m) { return Number(m.id) === maquinaId; })) || ranking[0] || null;
+        var kpis = calcularKpisDaFrota(ranking);
+        var selecionada = (maquinaId && ranking.find(function (maquina) { return Number(maquina.id) === maquinaId; })) || ranking[0] || null;
         if (!selecionada) {
-            return res.json({ kpis: kpis, ranking: [], selecionada: null, series: { CPU: [], "Memória": [], Disco: [] }, projecoes: { CPU: [], "Memória": [], Disco: [] } });
+            return res.json({
+                kpis: kpis,
+                ranking: [],
+                selecionada: null,
+                series: { CPU: [], "Memória": [], Disco: [] },
+                projecoes: { CPU: [], "Memória": [], Disco: [] }
+            });
         }
 
         return monitoramentoModel.serieMinutoPorMaquina(empresaId, selecionada.id, 3).then(function (pontos) {
@@ -260,20 +616,11 @@ function acionarSlackPreditiva(req, res) {
         }
 
         var resumo = resumirMaquina(maquinaId, linhas[0].hostname, linhas[0].so, linhas);
-        var canal = (configs[0] && configs[0].canal) ? configs[0].canal : "#alertas-criticos";
-        var detalhes = ["Memória", "CPU", "Disco"].map(function (nome) {
-            var r = resumo.recursos[nome];
-            if (!r) return null;
-            var uso = r.uso_atual !== null ? r.uso_atual.toFixed(1) + "%" : "—";
-            var taxa = r.taxa_hora !== null ? (r.taxa_hora >= 0 ? "+" : "") + r.taxa_hora.toFixed(1) + "%/h" : "—";
-            return "• *" + nome + ":* " + uso + " (" + taxa + ") — " + r.diagnostico;
-        }).filter(Boolean).join("\n");
-
-        var texto = "*[AeroGuard · Alerta Preditivo]*\n"
-            + "*Servidor:* " + resumo.hostname + "\n"
-            + "*Estado:* " + resumo.estado + "\n"
-            + "*Diagnóstico principal:* " + resumo.diagnostico_principal + "\n"
-            + detalhes;
+        var canal = "#alertas-criticos";
+        if (configs[0] && configs[0].canal) {
+            canal = configs[0].canal;
+        }
+        var texto = montarMensagemSlack(resumo);
 
         return fetch("https://slack.com/api/chat.postMessage", {
             method: "POST",
@@ -298,4 +645,4 @@ function acionarSlackPreditiva(req, res) {
     });
 }
 
-module.exports = { dashboard, visaoGeral, analiseCpu, preditiva, acionarSlackPreditiva, gerarProjecao2h };
+module.exports = { dashboard, visaoGeral, analiseCpu, preditiva, acionarSlackPreditiva, gerarProjecao2h, montarExposicao24h, resumirMaquina, compararMaquinasNoRanking, calcularKpisDaFrota, enriquecerFrota };

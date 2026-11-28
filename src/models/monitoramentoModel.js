@@ -135,6 +135,7 @@ function alertasCpu(empresaId, maquinaId, dataInicial, dataFinal) {
 }
 
 function previsoesPorEmpresa(empresaId) {
+    // CROSS JOIN com LEFT JOIN garante que os 3 recursos apareçam mesmo antes do primeiro ciclo do worker.
     var instrucaoSql = `
         SELECT m.id AS maquina_id, m.hostname, m.so,
             c.id AS componentes_id, c.nome AS componente,
@@ -150,7 +151,12 @@ function previsoesPorEmpresa(empresaId) {
     return database.executar(instrucaoSql, [empresaId]);
 }
 
-function serieMinutoPorMaquina(empresaId, maquinaId, horas = 3) {
+function serieMinutoPorMaquina(empresaId, maquinaId, horas) {
+    var janelaHoras = horas;
+    if (!janelaHoras) {
+        janelaHoras = 3;
+    }
+
     var instrucaoSql = `
         SELECT c.nome AS componente,
             DATE_FORMAT(cp.data_hora, '%Y-%m-%d %H:%i:00') AS minuto,
@@ -165,7 +171,145 @@ function serieMinutoPorMaquina(empresaId, maquinaId, horas = 3) {
           AND cp.data_hora >= NOW() - INTERVAL ? HOUR
         GROUP BY c.nome, DATE_FORMAT(cp.data_hora, '%Y-%m-%d %H:%i:00')
         ORDER BY minuto ASC`;
-    return database.executar(instrucaoSql, [empresaId, maquinaId, horas]);
+    return database.executar(instrucaoSql, [empresaId, maquinaId, janelaHoras]);
 }
 
-module.exports = { listarMaquinas, ultimasMetricas, seriePorComponente, disponibilidadePorEmpresa, alertasRecentes, maximosHistoricos, serieCpu, limitesCpu, alertasCpu, previsoesPorEmpresa, serieMinutoPorMaquina };
+function exposicaoRisco24h(empresaId, maquinaId) {
+    var instrucaoSql = `
+        SELECT
+            (
+                SELECT COUNT(DISTINCT DATE_FORMAT(cp.data_hora, '%Y-%m-%d %H:%i'))
+                FROM captura cp
+                JOIN maquina m ON m.id = cp.maquina_id
+                JOIN componentes c ON c.id = cp.componentes_id
+                LEFT JOIN (
+                    SELECT cm.maquina_captura_id,
+                           cm.componentes_id,
+                           MIN(d.limite) AS limite
+                    FROM discretizacao d
+                    JOIN configuracao_maquina cm ON cm.id = d.config_maquina_id
+                    WHERE d.nivel_alerta = 'ALERTA'
+                    GROUP BY cm.maquina_captura_id, cm.componentes_id
+                ) lim ON lim.maquina_captura_id = cp.maquina_id
+                     AND lim.componentes_id = cp.componentes_id
+                WHERE m.fkEmpresa = ?
+                  AND m.id = ?
+                  AND c.nome IN ('CPU', 'Memória', 'Disco')
+                  AND cp.unidade_medida = '%'
+                  AND cp.data_hora >= NOW() - INTERVAL 24 HOUR
+                  AND cp.valor >= COALESCE(lim.limite, 80)
+            ) AS minutos_em_risco,
+            (
+                SELECT COUNT(DISTINCT ha.id)
+                FROM historico_alerta ha
+                JOIN captura cp ON cp.id = ha.maquina_captura_id
+                JOIN maquina m ON m.id = cp.maquina_id
+                WHERE m.fkEmpresa = ?
+                  AND m.id = ?
+                  AND ha.data_hora >= NOW() - INTERVAL 24 HOUR
+            ) AS alertas_24h,
+            (
+                SELECT ROUND(MAX(cp.valor), 1)
+                FROM captura cp
+                JOIN maquina m ON m.id = cp.maquina_id
+                JOIN componentes c ON c.id = cp.componentes_id
+                WHERE m.fkEmpresa = ?
+                  AND m.id = ?
+                  AND c.nome IN ('CPU', 'Memória', 'Disco')
+                  AND cp.unidade_medida = '%'
+                  AND cp.data_hora >= NOW() - INTERVAL 24 HOUR
+            ) AS pico_24h`;
+    return database.executar(instrucaoSql, [empresaId, maquinaId, empresaId, maquinaId, empresaId, maquinaId]);
+}
+
+function exposicaoRisco24hEmpresa(empresaId) {
+    var instrucaoSql = `
+        SELECT
+            m.id AS maquina_id,
+            COALESCE(cap.minutos_em_risco, 0) AS minutos_em_risco,
+            COALESCE(al.alertas_24h, 0) AS alertas_24h,
+            cap.pico_24h
+        FROM maquina m
+        LEFT JOIN (
+            SELECT cp.maquina_id,
+                   COUNT(DISTINCT CASE
+                       WHEN cp.valor >= COALESCE(lim.limite, 80)
+                       THEN DATE_FORMAT(cp.data_hora, '%Y-%m-%d %H:%i')
+                   END) AS minutos_em_risco,
+                   ROUND(MAX(cp.valor), 1) AS pico_24h
+            FROM captura cp
+            JOIN maquina m2 ON m2.id = cp.maquina_id
+            JOIN componentes c ON c.id = cp.componentes_id
+            LEFT JOIN (
+                SELECT cm.maquina_captura_id,
+                       cm.componentes_id,
+                       MIN(d.limite) AS limite
+                FROM discretizacao d
+                JOIN configuracao_maquina cm ON cm.id = d.config_maquina_id
+                WHERE d.nivel_alerta = 'ALERTA'
+                GROUP BY cm.maquina_captura_id, cm.componentes_id
+            ) lim ON lim.maquina_captura_id = cp.maquina_id
+                 AND lim.componentes_id = cp.componentes_id
+            WHERE m2.fkEmpresa = ?
+              AND c.nome IN ('CPU', 'Memória', 'Disco')
+              AND cp.unidade_medida = '%'
+              AND cp.data_hora >= NOW() - INTERVAL 24 HOUR
+            GROUP BY cp.maquina_id
+        ) cap ON cap.maquina_id = m.id
+        LEFT JOIN (
+            SELECT cp.maquina_id,
+                   COUNT(DISTINCT ha.id) AS alertas_24h
+            FROM historico_alerta ha
+            JOIN captura cp ON cp.id = ha.maquina_captura_id
+            JOIN maquina m3 ON m3.id = cp.maquina_id
+            WHERE m3.fkEmpresa = ?
+              AND ha.data_hora >= NOW() - INTERVAL 24 HOUR
+            GROUP BY cp.maquina_id
+        ) al ON al.maquina_id = m.id
+        WHERE m.fkEmpresa = ?`;
+    return database.executar(instrucaoSql, [empresaId, empresaId, empresaId]);
+}
+
+function variacao1hEmpresa(empresaId) {
+    var instrucaoSql = `
+        WITH por_minuto AS (
+            SELECT cp.maquina_id,
+                   c.nome AS componente,
+                   MIN(cp.data_hora) AS minuto,
+                   AVG(cp.valor) AS media_valor
+            FROM captura cp
+            JOIN maquina m ON m.id = cp.maquina_id
+            JOIN componentes c ON c.id = cp.componentes_id
+            WHERE m.fkEmpresa = ?
+              AND c.nome IN ('CPU', 'Memória', 'Disco')
+              AND cp.unidade_medida = '%'
+              AND cp.data_hora >= NOW() - INTERVAL 90 MINUTE
+            GROUP BY cp.maquina_id, c.nome, DATE_FORMAT(cp.data_hora, '%Y-%m-%d %H:%i:00')
+        ),
+        finais AS (
+            SELECT maquina_id, componente, minuto AS fim_minuto, media_valor AS valor_fim,
+                   ROW_NUMBER() OVER (PARTITION BY maquina_id, componente ORDER BY minuto DESC) AS rn
+            FROM por_minuto
+        ),
+        ultimos AS (
+            SELECT maquina_id, componente, fim_minuto, valor_fim FROM finais WHERE rn = 1
+        ),
+        referencias AS (
+            SELECT p.maquina_id, p.componente, p.minuto AS ref_minuto, p.media_valor AS valor_ref,
+                   u.fim_minuto, u.valor_fim,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY p.maquina_id, p.componente
+                       ORDER BY ABS(TIMESTAMPDIFF(MINUTE, p.minuto, DATE_SUB(u.fim_minuto, INTERVAL 60 MINUTE))) ASC, p.minuto ASC
+                   ) AS rn
+            FROM por_minuto p
+            JOIN ultimos u ON u.maquina_id = p.maquina_id AND u.componente = p.componente
+            WHERE TIMESTAMPDIFF(MINUTE, p.minuto, u.fim_minuto) >= 20
+        )
+        SELECT maquina_id, componente,
+               ROUND(valor_fim - valor_ref, 1) AS variacao_1h
+        FROM referencias
+        WHERE rn = 1`;
+    return database.executar(instrucaoSql, [empresaId]);
+}
+
+module.exports = { listarMaquinas, ultimasMetricas, seriePorComponente, disponibilidadePorEmpresa, alertasRecentes, maximosHistoricos, serieCpu, limitesCpu, alertasCpu, previsoesPorEmpresa, serieMinutoPorMaquina, exposicaoRisco24h, exposicaoRisco24hEmpresa, variacao1hEmpresa };
