@@ -17,6 +17,7 @@ var empresasRouter = require("./src/routes/empresas");
 var cargosRouter = require("./src/routes/cargos");
 var maquinasRouter = require("./src/routes/maquinas");
 var monitoramentoRouter = require("./src/routes/monitoramento");
+var memoriaRouter = require("./src/routes/memoria");
 var discretizacaoRouter = require("./src/routes/discretizacao");
 
 app.use(express.json());
@@ -39,6 +40,7 @@ app.use("/empresas", empresasRouter);
 app.use("/cargos", cargosRouter);
 app.use("/maquinas", maquinasRouter);
 app.use("/monitoramento", monitoramentoRouter);
+app.use("/memoria", memoriaRouter);
 app.use("/discretizacao", discretizacaoRouter);
 
 app.get("/saude", function (req, res) {

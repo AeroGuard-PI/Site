@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151c26">
+  <meta name="color-scheme" content="dark">
+  <title>Eficiência e Dimensionamento de Memória RAM | AeroGuard</title>
+  <link rel="icon" href="assets/brand/aeroguard-vertical.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+  <link rel="stylesheet" href="css/memoria.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js" defer></script>
+  <script src="js/auth.js" defer></script>
+  <script src="js/memoria.js" defer></script>
+</head>
+<body class="dashboard-page">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-library" aria-hidden="true">
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l.06.06A1.65 1.65 0 0 0 19.4 9v.01A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4m4-4v4m4-4v4m4-4v4M6 3v3m4-3v3m4-3v3m4-3v3M6 18v3m4-3v3m4-3v3m4-3v3"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 1v4m6-4v4M9 19v4M15 19v4M1 9h4m-4 6h4m14-6h4m-4 6h4"/></symbol>
+    <symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 19a9 9 0 1 1 16 0M12 13l4-4M12 19h.01"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19V5m0 14h17M8 15l4-4 3 2 5-6"/></symbol>
+    <symbol id="i-hard-drive" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 14h18M7 17h.01M11 17h.01"/></symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="8" cy="6" rx="5" ry="3"/><path d="M3 6v5c0 1.7 2.2 3 5 3 1 0 2-.2 2.8-.5M3 11v5c0 1.7 2.2 3 5 3 1 0 2-.2 2.8-.5M13 9c0-1.7 2.2-3 5-3s5 1.3 5 3-2.2 3-5 3-5-1.3-5-3Zm0 0v5c0 1.7 2.2 3 5 3 2.8 0 5-1.3 5-3V9m-10 5v5c0 1.7 2.2 3 5 3 2.8 0 5-1.3 5-3v-5"/></symbol>
+  </svg>
+  <div class="dashboard-layout">
+    <aside class="dash__sidebar" aria-label="Menu principal">
+      <div class="sidebar__top">
+        <a class="dashboard-brand" href="index.html" aria-label="AeroGuard — página inicial"><img src="assets/brand/aeroguard-vertical.svg" alt="AeroGuard" width="887" height="887"></a>
+        <span class="dash__espacador" aria-hidden="true"></span>
+        <nav class="dashboard-nav" aria-label="Navegação da dashboard">
+          <a href="dashboard.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-server"/></svg><span>Visão Geral</span></a>
+          <a href="maquinas.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-settings"/></svg><span>Máquinas</span></a>
+          <a href="cpu.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-cpu"/></svg><span>Análise de CPU</span></a>
+          <a href="memoria.html" class="dash__nav-item is-active" aria-current="page"><svg class="icon icon--20" aria-hidden="true"><use href="#i-memory"/></svg><span>Eficiência de RAM</span></a>
+          <a href="cadastro-funcionarios.html" class="dash__nav-item" data-admin-only hidden><svg class="icon icon--20" aria-hidden="true"><use href="#i-user-plus"/></svg><span>Usuários</span></a>
+        </nav>
+      </div>
+      <div class="sidebar__bottom">
+        <span class="dash__espacador" aria-hidden="true"></span>
+        <div class="sidebar-user"><div class="sidebar-user__info"><span class="sidebar-user__role">Logado como:</span><span class="sidebar-user__name" data-user-name>Usuário</span></div></div>
+        <a href="index.html" class="btn btn--secondary btn--logout">Sair</a>
+        <p>© AeroGuard - 2026</p>
+      </div>
+    </aside>
+    <main class="dashboard-main" id="conteudo">
+      <header class="dashboard-header">
+        <div class="dashboard-header__host">
+          <p class="mono-label">Monitoramento</p>
+          <h1>Eficiência e Dimensionamento de Memória RAM</h1>
+          <p>Analise o uso de memória em relação à quantidade de processos ativos nas capturas históricas.</p>
+        </div>
+      </header>
+
+      <section class="dashboard-servers memoria-machine-selector" aria-label="Seleção de servidor">
+        <div class="grid panel panel--wide">
+          <div class="content">
+            <p class="mono-label">Servidor selecionado:</p>
+            <h2 class="dash__host" data-machine-title>Carregando servidores...</h2>
+            <p class="panel__meta memoria-feedback" id="page-feedback" role="status" aria-live="polite" hidden></p>
+          </div>
+          <select id="machine-select" aria-label="Selecionar servidor"><option value="">Carregando servidores...</option></select>
+        </div>
+      </section>
+
+      <section class="dashboard-kpis" aria-label="Indicadores de memória RAM">
+        <dl class="kpis memoria-kpis">
+          <div class="kpi">
+            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-gauge"/></svg>Uso de RAM atual</dt>
+            <dd class="kpi__value" data-kpi="usage">—</dd>
+            <dd class="kpi__bar"><span data-kpi-bar="usage" style="width:0%"></span></dd>
+            <dd class="kpi__delta memoria-kpi-processes" id="current-processes">Processos ativos: —</dd>
+            <dd class="kpi__delta" id="current-timestamp">Sem dados</dd>
+          </div>
+          <div class="kpi">
+            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-chart"/></svg>Percentil 95 (P95)</dt>
+            <dd class="kpi__value" data-kpi="p95">—</dd>
+            <dd class="kpi__bar"><span data-kpi-bar="p95" style="width:0%"></span></dd>
+            <dd class="kpi__delta" id="p95-period">Sem dados no período</dd>
+          </div>
+          <div class="kpi">
+            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-hard-drive"/></svg>RAM total instalada</dt>
+            <dd class="kpi__value" data-kpi="ram-total">—</dd>
+            <dd class="kpi__delta" id="ram-total-info">Capacidade registrada</dd>
+          </div>
+          <div class="kpi">
+            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-coins"/></svg>Desperdício mensal estimado</dt>
+            <dd class="kpi__value" id="waste-value">—</dd>
+            <dd class="kpi__delta" id="waste-description">Folga pelo P95 inferior a 20%; estimativa zerada. Instância equivalente a 8 GB; estimativa proporcional, não é uma cobrança oficial da AWS.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <div class="dashboard-grid memoria-overview-grid">
+        <div class="memoria-ram-stack">
+        <section class="panel memoria-chart-panel" aria-labelledby="memoria-chart-title">
+          <div class="panel__head memoria-chart-head">
+            <h2 class="panel__title" id="memoria-chart-title">Processos ativos × uso de memória</h2>
+            <div class="segmented" role="group" aria-label="Período do gráfico">
+              <button type="button" data-period="1h" aria-pressed="false">1h</button>
+              <button type="button" data-period="6h" class="is-active" aria-pressed="true">6h</button>
+              <button type="button" data-period="24h" aria-pressed="false">24h</button>
+              <button type="button" data-period="7d" aria-pressed="false">7d</button>
+            </div>
+          </div>
+          <div class="legend memoria-chart-legend" aria-label="Legenda do gráfico">
+            <span><i class="legend__swatch memoria-legend-points" aria-hidden="true"></i>Uso de RAM</span>
+            <span><i class="legend__swatch memoria-legend-processes" aria-hidden="true"></i>Processos ativos</span>
+            <span><i class="legend__swatch memoria-legend-warning" aria-hidden="true"></i>Limite de atenção</span>
+            <span><i class="legend__swatch memoria-legend-alert" aria-hidden="true"></i>Limite crítico</span>
+          </div>
+          <div class="timeseries memoria-scatter-wrap">
+            <canvas id="memoria-chart" role="img" aria-label="Gráfico temporal de uso de RAM e quantidade de processos ativos"></canvas>
+          </div>
+          <p class="panel__meta memoria-chart-feedback" id="chart-feedback" role="status" aria-live="polite">Carregando capturas...</p>
+          <p class="panel__meta memoria-regression-feedback" id="regression-feedback"></p>
+        </section>
+
+        <section class="panel memoria-capacity-panel" aria-labelledby="capacity-chart-title">
+          <div class="panel__head">
+            <div class="memoria-capacity-title">
+              <h2 class="panel__title" id="capacity-chart-title">Divisão da capacidade de RAM</h2>
+              <span class="memoria-info-tooltip">
+                <button class="memoria-info-button" type="button" aria-label="Informações sobre os cálculos da capacidade" aria-describedby="capacity-calculation-tooltip">i</button>
+                <span class="memoria-info-tooltip__content" id="capacity-calculation-tooltip" role="tooltip">
+                  <span>A distribuição é calculada com base no P95 histórico e no limite de alerta configurado.</span>
+                  <span>A margem de segurança corresponde ao espaço entre o P95 e o limite de alerta.</span>
+                  <span>A reserva acima do alerta corresponde somente à faixa restante entre o limite de alerta e 100%, descontada eventual utilização acima desse limite; não representa toda a memória ociosa do servidor.</span>
+                  <span>Os valores financeiros representam uma distribuição proporcional do custo mensal estimado da máquina, não cobranças individuais da AWS.</span>
+                </span>
+              </span>
+            </div>
+            <span class="panel__meta" id="capacity-total">Capacidade total: —</span>
+          </div>
+          <div class="memoria-capacity-rows" id="capacity-breakdown" aria-live="polite">
+            <div class="memoria-capacity-row" data-capacity-row="usage">
+              <div class="memoria-capacity-row__head"><span>Consumo efetivo (P95)</span><strong id="capacity-usage-percent">—</strong></div>
+              <div class="memoria-capacity-row__track" role="img" aria-label="Consumo efetivo pelo P95"><span class="memoria-capacity-row__fill memoria-capacity-row__fill--usage" id="capacity-usage-bar"></span></div>
+              <p class="memoria-capacity-row__detail" id="capacity-usage-detail">— GB | —/mês</p>
+            </div>
+            <div class="memoria-capacity-row" data-capacity-row="safety">
+              <div class="memoria-capacity-row__head"><span>Margem de segurança até <span id="capacity-alert-label">90</span>%</span><strong id="capacity-safety-percent">—</strong></div>
+              <div class="memoria-capacity-row__track" role="img" aria-label="Margem de segurança até o limite de alerta"><span class="memoria-capacity-row__fill memoria-capacity-row__fill--safety" id="capacity-safety-bar"></span></div>
+              <p class="memoria-capacity-row__detail" id="capacity-safety-detail">— GB | —/mês</p>
+            </div>
+            <div class="memoria-capacity-row" data-capacity-row="reserve">
+              <div class="memoria-capacity-row__head"><span>Reserva acima do alerta (<span id="capacity-reserve-start">90</span>% a 100%)</span><strong id="capacity-reserve-percent">—</strong></div>
+              <div class="memoria-capacity-row__track" role="img" aria-label="Reserva acima do limite operacional"><span class="memoria-capacity-row__fill memoria-capacity-row__fill--reserve" id="capacity-reserve-bar"></span></div>
+              <p class="memoria-capacity-row__detail" id="capacity-reserve-detail">— GB | —/mês</p>
+            </div>
+          </div>
+          <p class="panel__meta memoria-capacity-empty" id="capacity-feedback" role="status" aria-live="polite" hidden></p>
+          <div class="memoria-capacity-total" aria-label="Totais da distribuição">
+            <strong>Total</strong><strong id="capacity-total-percent">100%</strong><span id="capacity-total-detail">— GB | —/mês</span>
+          </div>
+        </section>
+        </div>
+
+        <div class="memoria-insight-column">
+          <section class="memoria-card-group memoria-priority-group" aria-labelledby="analysis-group-title">
+            <h2 class="mono-label" id="analysis-group-title">Análise estatística e recomendação</h2>
+            <div class="memoria-insight-stack">
+              <article class="panel memoria-insight-card memoria-recommendation-card">
+                <div class="panel__head"><h3 class="panel__title">Recomendação automática</h3></div>
+                <p class="memoria-insight-value" id="recommendation-title">Dados insuficientes</p>
+                <p class="memoria-insight-description" id="recommendation-description">A recomendação será atualizada com os dados do servidor selecionado.</p>
+                <p class="memoria-insight-secondary" id="recommendation-capacity"></p>
+                <p class="memoria-insight-secondary" id="recommendation-savings"></p>
+                <p class="memoria-insight-footnote" id="recommendation-note">A estimativa não garante capacidade operacional futura.</p>
+              </article>
+            </div>
+          </section>
+
+          <section class="memoria-card-group memoria-efficiency-section" aria-labelledby="efficiency-group-title">
+            <h2 class="mono-label" id="efficiency-group-title">Eficiência da capacidade</h2>
+            <div class="memoria-efficiency-stack">
+              <article class="panel memoria-insight-card">
+                <div class="panel__head"><h3 class="panel__title">Capacidade ociosa real</h3></div>
+                <p class="memoria-insight-value" id="idle-percent">—</p>
+                <p class="memoria-insight-secondary" id="idle-gb">—</p>
+                <p class="memoria-insight-description" id="idle-description">Folga histórica calculada pelo P95; não representa memória livre em tempo real.</p>
+              </article>
+              <article class="panel memoria-insight-card">
+                <div class="panel__head"><h3 class="panel__title">Custo por processo ativo</h3></div>
+                <p class="memoria-insight-value" id="process-mb">—</p>
+                <p class="memoria-insight-secondary" id="process-cost">—</p>
+                <p class="memoria-insight-description" id="process-description">Estimativa estatística baseada na regressão observada.</p>
+              </article>
+              <article class="panel memoria-insight-card">
+                <div class="panel__head"><h3 class="panel__title">Margem de processos</h3></div>
+                <p class="memoria-insight-value" id="process-margin">—</p>
+                <p class="memoria-insight-description" id="margin-description">Estimativa até o limite de alerta configurado.</p>
+              </article>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <section class="panel memoria-finops-panel" aria-labelledby="memoria-finops-title">
+        <div class="panel__head memoria-finops-head">
+          <div>
+            <h2 class="panel__title" id="memoria-finops-title">Projeção de capacidade e custo</h2>
+            <p class="panel__meta" id="finops-context">Comparativo pelo consumo efetivo do P95 e pela cotação PTAX atual.</p>
+          </div>
+        </div>
+        <div class="machine-table-wrap memoria-finops-table-wrap">
+          <table class="machine-table memoria-finops-table">
+            <thead>
+              <tr>
+                <th scope="col">Capacidade</th>
+                <th scope="col">Custo mensal</th>
+                <th scope="col">Uso projetado (P95)</th>
+                <th scope="col">Margem até o alerta</th>
+                <th scope="col">Status e impacto mensal vs. atual</th>
+              </tr>
+            </thead>
+            <tbody id="capacity-scenarios" aria-live="polite">
+              <tr><td colspan="5">Carregando cenários de capacidade...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
