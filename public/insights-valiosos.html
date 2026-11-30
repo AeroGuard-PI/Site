@@ -15,7 +15,6 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/dashboard.css">
-  <link rel="stylesheet" href="css/maquinas.css">
   <link rel="stylesheet" href="css/insights-valiosos.css">
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js" defer></script>
@@ -63,12 +62,20 @@
     <symbol id="i-activity" viewBox="0 0 24 24">
       <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />
     </symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24">
+      <path d="m9 18 6-6-6-6" />
+    </symbol>
+    <symbol id="i-help" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+      <path d="M12 17h.01" />
+    </symbol>
   </svg>
 
   <div class="dashboard-layout">
     <aside class="dash__sidebar" id="menu-lateral" aria-label="Menu principal">
       <div class="sidebar__top">
-        <a class="dashboard-brand" href="index.html" aria-label="AeroGuard — página inicial">
+        <a class="dashboard-brand" href="index.html" aria-label="AeroGuard, página inicial">
           <img src="assets/brand/aeroguard-vertical.svg" alt="AeroGuard" width="887" height="887">
         </a>
         <span class="dash__espacador" aria-hidden="true"></span>
@@ -99,7 +106,7 @@
         <div class="dashboard-header__host">
           <p class="mono-label">Análise Preditiva</p>
           <h1>Insights Valiosos</h1>
-          <p>Antecipe degradação contínua na frota e visualize quando cada servidor atingirá o limite de alerta.</p>
+          <p>Acompanhe a tendência de uso da frota e veja em quanto tempo cada servidor pode atingir o limite.</p>
         </div>
       </header>
 
@@ -107,10 +114,7 @@
         <div class="grid panel panel--wide">
           <div class="content">
             <p class="mono-label">Servidor selecionado:</p>
-            <div class="insights-host-line">
-              <h2 class="dash__host" data-selected-host>Carregando servidor...</h2>
-              <span class="badge insights-badge--neutral" id="selected-badge">—</span>
-            </div>
+            <h2 class="dash__host" data-selected-host>Carregando servidor...</h2>
           </div>
           <select id="machine-select" aria-label="Selecionar servidor">
             <option value="">Carregando servidores...</option>
@@ -118,39 +122,10 @@
         </div>
       </section>
 
-      <section class="dashboard-kpis" aria-label="Resumo preditivo da frota">
-        <dl class="kpis">
-          <div class="kpi">
-            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-server" /></svg>Monitorados</dt>
-            <dd class="kpi__value" data-kpi="monitorados">—</dd>
-            <dd class="kpi__bar"><span data-kpi-bar="monitorados" style="width:0%"></span></dd>
-            <dd class="kpi__delta" data-kpi-info="monitorados">Servidores na frota</dd>
-          </div>
-          <div class="kpi">
-            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-trending-up" /></svg>Risco Alto</dt>
-            <dd class="kpi__value insights-kpi--problem" data-kpi="riscoAlto">—</dd>
-            <dd class="kpi__bar"><span class="insights-bar--problem" data-kpi-bar="riscoAlto" style="width:0%"></span></dd>
-            <dd class="kpi__delta">Ação imediata (≤ 60 min)</dd>
-          </div>
-          <div class="kpi">
-            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-activity" /></svg>Em Atenção</dt>
-            <dd class="kpi__value insights-kpi--warning" data-kpi="atencao">—</dd>
-            <dd class="kpi__bar"><span class="insights-bar--warning" data-kpi-bar="atencao" style="width:0%"></span></dd>
-            <dd class="kpi__delta">Degradação nas próximas 3h</dd>
-          </div>
-          <div class="kpi">
-            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-gauge" /></svg>Saudáveis</dt>
-            <dd class="kpi__value insights-kpi--success" data-kpi="saudavel">—</dd>
-            <dd class="kpi__bar"><span class="insights-bar--success" data-kpi-bar="saudavel" style="width:0%"></span></dd>
-            <dd class="kpi__delta">Sem tendência de falha</dd>
-          </div>
-        </dl>
-      </section>
-
-      <div class="dashboard-grid insights-main-grid">
-        <section class="panel insights-chart-panel" aria-labelledby="grafico-titulo">
+      <div class="dashboard-grid dashboard-grid--primary">
+        <section class="panel panel--wide insights-chart-panel" aria-labelledby="grafico-titulo">
           <div class="panel__head">
-            <h2 class="panel__title" id="grafico-titulo">Histórico (3h) e Projeção (2h)</h2>
+            <h2 class="panel__title" id="grafico-titulo">Uso recente e previsão (próximas 2h)</h2>
             <div class="segmented" role="group" aria-label="Selecionar componente do gráfico">
               <button type="button" data-comp-tab="Memória" class="is-active" aria-pressed="true">Memória</button>
               <button type="button" data-comp-tab="CPU" aria-pressed="false">CPU</button>
@@ -158,103 +133,167 @@
             </div>
           </div>
           <div class="legend" aria-label="Legenda do gráfico">
-            <span><i class="legend__swatch legend__swatch--mem" aria-hidden="true"></i>Histórico (3h)</span>
-            <span><i class="legend__swatch insights-swatch--projecao" aria-hidden="true"></i>Projeção (2h)</span>
-            <span><i class="legend__swatch insights-swatch--limite" aria-hidden="true"></i>Limite de alerta</span>
-            <span class="panel__meta insights-chart-meta" id="chart-subtitulo">—</span>
+            <span><i class="legend__swatch legend__swatch--cpu" aria-hidden="true"></i>Uso real (passado)</span>
+            <span><i class="legend__swatch insights-swatch--projecao" aria-hidden="true"></i>Previsão (próximas 2h)</span>
+            <span><i class="legend__swatch insights-swatch--limite" aria-hidden="true"></i><span id="legend-limite">Limite de alerta (80%)</span></span>
+            <span class="panel__meta insights-chart-meta" id="chart-subtitulo">-</span>
           </div>
           <div class="timeseries">
-            <canvas id="insights-chart" role="img" aria-label="Gráfico histórico de 3 horas e projeção de 2 horas"></canvas>
+            <canvas id="insights-chart" role="img" aria-label="Gráfico de uso recente e previsão para as próximas 2 horas"></canvas>
           </div>
-          <p class="panel__meta insights-chart-feedback" id="chart-feedback">Carregando dados do gráfico...</p>
+          <p class="insights-chart-feedback" id="chart-feedback">Carregando dados do gráfico...</p>
+          <p class="insights-chart-disclaimer">Nota: projeções e prazos são estimativas baseadas no histórico recente e podem variar conforme a carga real do servidor.</p>
         </section>
 
-        <section class="panel insights-diagnostico-panel" aria-labelledby="diagnostico-titulo">
-          <div class="panel__head">
-            <h2 class="panel__title" id="diagnostico-titulo">Diagnóstico e ação</h2>
-            <span class="panel__meta" id="insights-atualizacao">Auto 30s</span>
+        <section class="panel insights-fleet-panel" aria-labelledby="ranking-titulo">
+          <div class="panel__head insights-fleet-head">
+            <h2 class="panel__title" id="ranking-titulo">Previsão da Frota (+2h)</h2>
+            <span class="panel__meta" id="ranking-meta">-</span>
           </div>
-          <ul class="alerts insights-alerts" id="diagnostico-lista">
-            <li class="text-muted">Carregando avaliação preditiva da frota...</li>
+          <ul class="servers insights-servers" id="fleet-list">
+            <li class="text-muted">Carregando servidores...</li>
           </ul>
-          <div class="insights-slack-box">
-            <button type="button" class="btn btn--filled btn--block" id="btn-slack" disabled>Acionar Equipe no Slack</button>
-            <p class="panel__meta insights-slack-feedback" id="slack-feedback" aria-live="polite"></p>
+          <div class="insights-pagination" id="fleet-pagination" hidden>
+            <span class="panel__meta" id="fleet-page-info">-</span>
+            <div class="insights-pagination__actions">
+              <button type="button" class="btn btn--secondary insights-page-btn" id="btn-fleet-prev" aria-label="Página anterior da frota">Anterior</button>
+              <button type="button" class="btn btn--secondary insights-page-btn" id="btn-fleet-next" aria-label="Próxima página da frota">Próxima</button>
+            </div>
           </div>
         </section>
       </div>
 
-      <section class="insights-cards" aria-label="Previsão por recurso do servidor selecionado">
-        <article class="panel insights-card is-active" data-resource-card="Memória" tabindex="0">
+      <div class="dashboard-grid dashboard-grid--secondary">
+        <section class="panel panel--wide insights-diagnostico-panel" aria-labelledby="diagnostico-titulo">
           <div class="panel__head">
-            <h2 class="panel__title"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-memory" /></svg>Memória RAM</h2>
-            <span class="badge insights-badge--neutral" data-card-badge="Memória">—</span>
+            <h2 class="panel__title" id="diagnostico-titulo">Diagnóstico e ação</h2>
+            <span class="badge badge--neutral" id="selected-status">-</span>
           </div>
-          <p class="kpi__value" data-card-uso="Memória">—</p>
-          <div class="kpi__bar"><span data-card-bar="Memória" style="width:0%"></span></div>
-          <dl class="insights-card__meta">
-            <div><dt>Limiar</dt><dd data-card-limite="Memória">—</dd></div>
-            <div><dt>Ritmo</dt><dd data-card-taxa="Memória">—</dd></div>
-            <div><dt>Prazo</dt><dd data-card-prazo="Memória">—</dd></div>
-          </dl>
-          <p class="insights-card__diag" data-card-diag="Memória">Aguardando dados...</p>
-        </article>
+          <ul class="alerts" id="diagnostico-lista">
+            <li class="text-muted">Carregando avaliação da frota...</li>
+          </ul>
+          <div class="insights-slack-actions">
+            <button type="button" class="btn btn--filled" id="btn-slack" disabled>Acionar Equipe no Slack</button>
+            <span class="panel__meta insights-slack-feedback" id="slack-feedback" aria-live="polite"></span>
+          </div>
+        </section>
 
-        <article class="panel insights-card" data-resource-card="CPU" tabindex="0">
+        <section class="panel insights2-health-panel" aria-labelledby="saude-card-titulo">
           <div class="panel__head">
-            <h2 class="panel__title"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-cpu" /></svg>CPU</h2>
-            <span class="badge insights-badge--neutral" data-card-badge="CPU">—</span>
+            <h2 class="panel__title" id="saude-card-titulo">Saúde do servidor</h2>
+            <button type="button" class="btn btn--secondary insights2-help-btn" id="btn-legenda" aria-label="Como calculamos a nota de saúde">
+              <svg class="icon icon--16" aria-hidden="true"><use href="#i-help" /></svg>
+              <span>Como calculamos</span>
+            </button>
           </div>
-          <p class="kpi__value" data-card-uso="CPU">—</p>
-          <div class="kpi__bar"><span data-card-bar="CPU" style="width:0%"></span></div>
-          <dl class="insights-card__meta">
-            <div><dt>Limiar</dt><dd data-card-limite="CPU">—</dd></div>
-            <div><dt>Ritmo</dt><dd data-card-taxa="CPU">—</dd></div>
-            <div><dt>Prazo</dt><dd data-card-prazo="CPU">—</dd></div>
-          </dl>
-          <p class="insights-card__diag" data-card-diag="CPU">Aguardando dados...</p>
-        </article>
+          <p class="insights2-health-sub" id="saude-card-sub">Nota geral da máquina (CPU, RAM e Disco)</p>
 
-        <article class="panel insights-card" data-resource-card="Disco" tabindex="0">
-          <div class="panel__head">
-            <h2 class="panel__title"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-hard-drive" /></svg>Disco</h2>
-            <span class="badge insights-badge--neutral" data-card-badge="Disco">—</span>
+          <div class="insights2-gauge-box">
+            <div class="insights2-gauge-wrap">
+              <svg class="insights2-gauge" viewBox="0 0 220 128" role="img" aria-label="Velocímetro de saúde do servidor de 0 a 100">
+                <path class="insights2-gauge__track" d="M 26 110 A 84 84 0 0 1 194 110" />
+                <path
+                  class="insights2-gauge__fill insights2-gauge__fill--neutral"
+                  id="gauge-arc"
+                  d="M 26 110 A 84 84 0 0 1 194 110"
+                  stroke-dasharray="263.89"
+                  stroke-dashoffset="263.89" />
+              </svg>
+              <div class="insights2-gauge__center">
+                <strong class="insights2-gauge__score" id="gauge-score">--</strong>
+                <span class="insights2-gauge__max">/100</span>
+              </div>
+            </div>
+            <div class="insights2-gauge-meta">
+              <span class="badge badge--neutral" id="gauge-badge">Carregando</span>
+              <span class="panel__meta" id="saude-card-meta">Base 100 pts</span>
+            </div>
           </div>
-          <p class="kpi__value" data-card-uso="Disco">—</p>
-          <div class="kpi__bar"><span data-card-bar="Disco" style="width:0%"></span></div>
-          <dl class="insights-card__meta">
-            <div><dt>Limiar</dt><dd data-card-limite="Disco">—</dd></div>
-            <div><dt>Ritmo</dt><dd data-card-taxa="Disco">—</dd></div>
-            <div><dt>Prazo</dt><dd data-card-prazo="Disco">—</dd></div>
-          </dl>
-          <p class="insights-card__diag" data-card-diag="Disco">Aguardando dados...</p>
-        </article>
-      </section>
 
-      <section class="panel insights-ranking-panel" aria-labelledby="ranking-titulo">
-        <div class="panel__head">
-          <h2 class="panel__title" id="ranking-titulo">Ranking de Risco da Frota</h2>
-          <span class="panel__meta" id="ranking-meta">Clique em um servidor para inspecionar</span>
-        </div>
-        <div class="machine-table-wrap">
-          <table class="machine-table insights-table">
-            <thead>
-              <tr>
-                <th>Servidor</th>
-                <th>Estado</th>
-                <th>Componente crítico</th>
-                <th>Prazo estimado</th>
-                <th>Diagnóstico</th>
-              </tr>
-            </thead>
-            <tbody id="ranking-body">
-              <tr><td colspan="5">Carregando ranking de servidores...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+          <ul class="insights2-breakdown" id="saude-breakdown" aria-label="Composição da nota geral do servidor">
+            <li class="insights2-bd-row" data-breakdown="CPU">
+              <span class="insights2-bd-name">CPU</span>
+              <span class="insights2-bd-detail" data-bd-detail="CPU">Aguardando leitura...</span>
+              <strong class="insights2-bd-pts insights2-bd-pts--neutral" data-bd-pts="CPU">--</strong>
+            </li>
+            <li class="insights2-bd-row" data-breakdown="Memória">
+              <span class="insights2-bd-name">RAM</span>
+              <span class="insights2-bd-detail" data-bd-detail="Memória">Aguardando leitura...</span>
+              <strong class="insights2-bd-pts insights2-bd-pts--neutral" data-bd-pts="Memória">--</strong>
+            </li>
+            <li class="insights2-bd-row" data-breakdown="Disco">
+              <span class="insights2-bd-name">Disco</span>
+              <span class="insights2-bd-detail" data-bd-detail="Disco">Aguardando leitura...</span>
+              <strong class="insights2-bd-pts insights2-bd-pts--neutral" data-bd-pts="Disco">--</strong>
+            </li>
+          </ul>
+        </section>
+      </div>
     </main>
   </div>
+
+  <dialog class="discretizacao-dialog insights2-help-dialog" id="modal-legenda" aria-labelledby="help-dialog-title">
+    <div class="discretizacao-dialog__content">
+      <div class="insights2-help-dialog__head">
+        <div>
+          <p class="mono-label">Transparência do Modelo</p>
+          <h2 class="discretizacao-dialog__title" id="help-dialog-title">Como calculamos a Nota de Saúde (0 a 100)</h2>
+        </div>
+        <button type="button" class="btn btn--secondary insights2-help-close" id="btn-fechar-legenda">Fechar</button>
+      </div>
+
+      <p class="insights2-help-intro">
+        A nota avalia o <strong>servidor inteiro</strong> (somando os descontos de CPU, RAM e Disco a partir de <strong>100 pontos</strong>, travado em no mínimo 0). Faixas: <strong>80 a 100 Verde (Saudável)</strong>, <strong>51 a 79 Amarelo (Atenção)</strong>, <strong>0 a 50 Vermelho (Crítico)</strong> e <strong>-- (Sem sinal)</strong>.
+      </p>
+
+      <table class="insights2-rules-table">
+        <thead>
+          <tr>
+            <th>Critério (por recurso)</th>
+            <th>Condição</th>
+            <th>Desconto</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Uso atual extremo</td>
+            <td><code>&gt;= 90%</code></td>
+            <td><code>-60 pts</code></td>
+          </tr>
+          <tr>
+            <td>Uso atual em alerta</td>
+            <td><code>&gt;= 80%</code></td>
+            <td><code>-50 pts</code></td>
+          </tr>
+          <tr>
+            <td>Margem curta</td>
+            <td><code>&gt;= 70%</code></td>
+            <td><code>-25 pts</code></td>
+          </tr>
+          <tr>
+            <td>Previsão crítica</td>
+            <td><code>&lt; 80%</code> e chega a 80% em <code>&lt;= 2h</code></td>
+            <td><code>-25 pts</code></td>
+          </tr>
+          <tr>
+            <td>Tendência de alta</td>
+            <td><code>&lt; 80%</code> e chega a 80% em <code>2h a 8h</code></td>
+            <td><code>-10 pts</code></td>
+          </tr>
+          <tr>
+            <td>Piora pós-estouro</td>
+            <td><code>&gt;= 80%</code> e esgota 100% em <code>&lt;= 72h</code></td>
+            <td><code>-10 pts</code></td>
+          </tr>
+          <tr>
+            <td>Reincidência ITIL 24h</td>
+            <td><code>&gt;= 30 min</code> acima de 80% em 24h (servidor)</td>
+            <td><code>-10 pts</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
 </body>
 
 </html>
