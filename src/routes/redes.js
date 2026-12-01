@@ -7,7 +7,6 @@ const autorizado = [auth.exigir, relatorio.exigirEmpresa];
 
 router.get('/:empresaId', ...autorizado, rede.analiseRede);
 router.post('/:empresaId/relatorios', ...autorizado, relatorio.gerar);
-router.get('/:empresaId/relatorios/:id', ...autorizado, relatorio.consultar);
-router.get('/:empresaId/relatorios/:id/pdf', ...autorizado, relatorio.baixar);
+router.post('/:empresaId/relatorios/slack', ...autorizado, relatorio.enviar);
 
 module.exports = router;

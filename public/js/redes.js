@@ -267,6 +267,7 @@
     const enviar = dialogoRelatorio.querySelector('[name="report-destination"]:checked').value === "slack";
     $("generate-report").textContent = enviar ? "Enviar pelo Slack" : "Baixar PDF";
     $("generate-report").disabled = relatorioEmAndamento;
+    $("report-download").disabled = relatorioEmAndamento;
     fecharRelatorio.forEach(b => b.disabled = relatorioEmAndamento);
     destinosRelatorio.forEach(input => input.disabled = relatorioEmAndamento || (input.value === "slack" && !selecaoRelatorio?.slackAtivo));
   }
@@ -276,13 +277,13 @@
     selecaoRelatorio = { parametros: parametros(true).toString(),
       hostname: dados.selecao.hostname, interface: dados.selecao.interface,
       inicio: dados.periodo.inicio, fim: dados.periodo.fim,
-      slackAtivo: Boolean(dados.configuracaoSlack?.ativo), canal: dados.configuracaoSlack?.canal };
+      slackAtivo: Boolean(dados.configuracaoSlack?.canal_relatorios), canal: dados.configuracaoSlack?.canal_relatorios };
     $("report-machine").textContent = selecaoRelatorio.hostname;
     $("report-interface").textContent = selecaoRelatorio.interface;
     $("report-period").textContent = data(selecaoRelatorio.inicio);
     $("report-reference").textContent = data(selecaoRelatorio.fim);
     $("slack-destination").textContent = selecaoRelatorio.slackAtivo
-      ? `Canal configurado: ${selecaoRelatorio.canal}` : "O envio ao Slack está desativado na configuração da empresa.";
+      ? `Canal configurado: ${selecaoRelatorio.canal}` : "O canal de relatórios do Slack ainda não está configurado para esta empresa.";
     dialogoRelatorio.querySelector('[value="download"]').checked = true;
     $("report-feedback").textContent = "";
     $("report-download").hidden = true;
@@ -290,36 +291,40 @@
     dialogoRelatorio.showModal();
   }
 
-  async function gerarRelatorio() {
+  async function gerarRelatorio(enviarSlack = dialogoRelatorio.querySelector('[name="report-destination"]:checked').value === "slack") {
     if (!selecaoRelatorio || relatorioEmAndamento) return;
     const snapshot = selecaoRelatorio;
-    const enviarSlack = dialogoRelatorio.querySelector('[name="report-destination"]:checked').value === "slack";
     relatorioEmAndamento = true;
     controlesRelatorio();
     dialogoRelatorio.setAttribute("aria-busy", "true");
     $("report-download").hidden = true;
     $("report-feedback").textContent = enviarSlack ? "Gerando e enviando PDF pelo Slack..." : "Gerando PDF...";
     try {
-      const resposta = await fetch(`/monitoramento/redes/${empresaId}/relatorios?${snapshot.parametros}`, {
-        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enviarSlack })
+      const resposta = await fetch(`/monitoramento/redes/${empresaId}/relatorios${enviarSlack ? "/slack" : ""}?${snapshot.parametros}`, {
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: "{}"
       });
-      const criado = await resposta.json();
-      if (!resposta.ok) throw new Error(criado.mensagem || "Não foi possível iniciar o relatório.");
-      const limite = performance.now() + 130000;
-      while (performance.now() < limite) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        const statusResposta = await fetch(`/monitoramento/redes/${empresaId}/relatorios/${criado.id}`, { credentials: "same-origin" });
-        const status = await statusResposta.json();
-        if (!statusResposta.ok || status.status === "ERRO") throw new Error(status.mensagem || "Falha na geração do relatório.");
-        if (status.status !== "CONCLUIDO") continue;
-        $("report-feedback").textContent = status.resultado.envio.mensagem;
-        $("report-download").href = status.download;
-        $("report-download").hidden = false;
-        if (!enviarSlack) $("report-download").click();
-        return;
+      if (!resposta.ok) {
+        const erro = await resposta.json().catch(() => ({}));
+        throw new Error(erro.mensagem || "Não foi possível gerar o relatório.");
       }
-      throw new Error(enviarSlack ? "Não foi possível confirmar o envio. Confira o canal Slack antes de tentar novamente." : "A geração demorou mais que o previsto. Tente novamente em instantes.");
+      if (enviarSlack) {
+        const resultado = await resposta.json();
+        $("report-feedback").textContent = resultado.mensagem;
+        $("report-download").hidden = false;
+      } else {
+        if (!resposta.headers.get("content-type")?.includes("application/pdf")) throw new Error("O relatório não retornou um PDF válido.");
+        const url = URL.createObjectURL(await resposta.blob());
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "AeroGuard-Relatorio-Rede.pdf";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        $("report-feedback").textContent = "PDF disponível para download.";
+      }
     } catch (erro) {
+      $("report-download").hidden = !enviarSlack;
       $("report-feedback").textContent = enviarSlack && erro instanceof TypeError
         ? "Falha de comunicação. Confira o canal Slack antes de tentar novamente." : erro.message || "Não foi possível gerar o relatório.";
     } finally {
@@ -338,7 +343,8 @@
   $("refresh").addEventListener("click", carregar);
   $("pause").addEventListener("click", () => { pausado = !pausado; $("pause").setAttribute("aria-pressed", String(pausado)); $("pause").textContent = pausado ? "Retomar atualização" : "Pausar atualização"; });
   $("export-report").addEventListener("click", abrirRelatorio);
-  $("generate-report").addEventListener("click", gerarRelatorio);
+  $("generate-report").addEventListener("click", () => gerarRelatorio());
+  $("report-download").addEventListener("click", () => gerarRelatorio(false));
   fecharRelatorio.forEach(b => b.addEventListener("click", () => { if (!relatorioEmAndamento) dialogoRelatorio.close(); }));
   dialogoRelatorio.addEventListener("cancel", event => { if (relatorioEmAndamento) event.preventDefault(); });
   destinosRelatorio.forEach(input => input.addEventListener("change", controlesRelatorio));

@@ -90,10 +90,6 @@ function serieRede(empresaId, maquinaId, interfaceNome, inicio, fim, ampliada) {
     [empresaId, maquinaId, 'Download - ' + interfaceNome, 'Upload - ' + interfaceNome, inicio, fim]);
 }
 
-function configuracaoSlackRede(empresaId) {
-    return consultar("SELECT ativo, canal FROM configuracao_slack WHERE empresa_id = ?", [empresaId]);
-}
-
 function pacotesRede(empresaId, maquinaId, interfaceNome, inicio, fim) {
     return consultar(`SELECT cp.tipo, cp.valor, DATE_FORMAT(cp.data_hora, '%Y-%m-%dT%H:%i:%s.%fZ') AS data_hora
         FROM captura cp JOIN maquina m ON m.id = cp.maquina_id
@@ -133,4 +129,4 @@ function ocorrenciasTcp(empresaId, maquinaId, inicio, fim) {
         ORDER BY cp.data_hora DESC, cp.id DESC LIMIT 100`, [empresaId, maquinaId, inicio, fim]);
 }
 
-module.exports = { listarMaquinas: monitoramento.listarMaquinas, empresaRede, possuiCapturaRede, configuracoesRede, interfacesRede, serieRede, configuracaoSlackRede, pacotesRede, tcpRede, ocorrenciasTcp };
+module.exports = { listarMaquinas: monitoramento.listarMaquinas, empresaRede, possuiCapturaRede, configuracoesRede, interfacesRede, serieRede, pacotesRede, tcpRede, ocorrenciasTcp };

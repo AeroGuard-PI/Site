@@ -1,4 +1,5 @@
 const redeModel = require("../models/redeModel");
+const slackReport = require("../services/slackReportService");
 
 async function consultarRede(empresa, query = {}) {
     const idValido = v => typeof v === "string" && /^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v));
@@ -28,7 +29,10 @@ async function consultarRede(empresa, query = {}) {
     const [empresas, maquinas, ampliada, configuracoes, slack] = await Promise.all([
         redeModel.empresaRede(empresaId), redeModel.listarMaquinas(empresaId),
         redeModel.possuiCapturaRede(), redeModel.configuracoesRede(empresaId),
-        redeModel.configuracaoSlackRede(empresaId)
+        slackReport.resolverDestino(empresaId).catch(erro => {
+            if (erro.slackReportError) return null;
+            throw erro;
+        })
     ]);
     if (!empresas.length) falhar(404, "Empresa não encontrada.");
     const interfaces = await redeModel.interfacesRede(empresaId, ampliada);
@@ -68,7 +72,7 @@ async function consultarRede(empresa, query = {}) {
         selecao: { maquinaId: maquina?.id || null, hostname: maquina?.hostname || null,
             interface: interfaceNome, ativa: maquina ? ativa(maquina.id) : false },
         periodo: { id: periodo, inicio, fim }, geradoEm: new Date(), fonte, possuiColetaAmpliada: ampliada,
-        configuracaoSlack: slack[0] || null,
+        configuracaoSlack: slack ? { canal_relatorios: slack } : null,
         pacotes: detalhes.pacotes, tcp: detalhes.tcp,
         ...analise
     };
