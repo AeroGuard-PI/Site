@@ -20,6 +20,7 @@ function ultimasMetricas(empresaId, maquinaId) {
             JOIN maquina m ON m.id = cp.maquina_id
             JOIN componentes c ON c.id = cp.componentes_id
             WHERE ${filtros} AND c.nome IN ('CPU', 'Memória', 'Disco', 'Rede')
+                AND (c.nome <> 'Rede' OR cp.unidade_medida = 'Mbps')
         ) ultimas
         WHERE posicao = 1
         ORDER BY nome, unidade`;
@@ -84,6 +85,7 @@ function maximosHistoricos(empresaId) {
             JOIN componentes c ON c.id = cp.componentes_id
             WHERE m.fkEmpresa = ?
                 AND c.nome IN ('CPU', 'Memória', 'Disco', 'Rede')
+                AND (c.nome <> 'Rede' OR cp.unidade_medida = 'Mbps')
         ) classificadas
         WHERE posicao = 1
         ORDER BY nome, unidade`;
