@@ -82,28 +82,40 @@ async function executar() {
             ORDER BY cm.data_hora DESC, cm.id DESC LIMIT 1`, [values.maquina, values.empresa]);
         const configuracao = configuracoes[0];
         if (configuracao?.disponibilidade !== 1) throw new Error("A máquina precisa ter uma configuração de Rede habilitada nesta empresa.");
-        const [existentes] = await conexao.execute(`SELECT
-            (SELECT COUNT(*) FROM captura_rede WHERE maquina_id = ?) +
-            (SELECT COUNT(*) FROM captura WHERE maquina_id = ? AND componentes_id = ?) AS total`,
-        [values.maquina, values.maquina, configuracao.componentes_id]);
+        const [existentes] = await conexao.execute(`SELECT COUNT(*) AS total FROM captura
+            WHERE maquina_id = ? AND componentes_id = ?`, [values.maquina, configuracao.componentes_id]);
         if (Number(existentes[0].total) && !values.limpar) throw new Error("Já existem capturas de rede. Use --limpar apenas no banco de demonstração.");
         if (values.limpar) {
             await conexao.execute(`DELETE ha FROM historico_alerta ha
                 JOIN captura cp ON cp.id IN (ha.maquina_captura_id, ha.componentes_captura_id)
                 WHERE cp.maquina_id = ? AND cp.componentes_id = ?`, [values.maquina, configuracao.componentes_id]);
-            await conexao.execute("DELETE FROM captura_rede WHERE maquina_id = ?", [values.maquina]);
             await conexao.execute("DELETE FROM captura WHERE maquina_id = ? AND componentes_id = ?", [values.maquina, configuracao.componentes_id]);
         }
         const { inicio, amostras, esperados } = gerarSemana(fim);
         let basicas = 0, sinais = 0;
         for (let i = 0; i < amostras.length; i += 400) {
             const grupo = amostras.slice(i, i + 400);
-            await conexao.query(`INSERT INTO captura_rede
-                (maquina_id, config_maquina_id, interface_nome, interface_mac, inicio_em, coletado_em, recebido_em,
-                duracao_ns, delta_rx_bytes, delta_tx_bytes, delta_rx_erros, delta_tx_erros, delta_rx_descartes, estado_operacional, motivo_intervalo)
-                VALUES ?`, [grupo.map(a => [values.maquina, configuracao.id, "eth0", configuracao.macAddress,
-                a.inicio === null ? null : new Date(a.inicio), new Date(a.t), new Date(a.t), a.motivo ? null : 60000000000,
-                a.bytesRx, a.bytesTx, a.errosRx, a.errosTx, a.descartesRx, a.estado, a.motivo])]);
+            const detalhes = grupo.flatMap(a => {
+                const valores = [
+                    ["Coletado - eth0", a.t, "epoch_ms", a.motivo],
+                    ["Estado - eth0", a.estado === "UP" ? 1 : 2, "estado", a.estado]
+                ];
+                if (!a.motivo) valores.push(
+                    ["Inicio - eth0", a.inicio, "epoch_ms", null],
+                    ["Duracao - eth0", 60000000000, "ns", null],
+                    ["RX bytes - eth0", a.bytesRx, "bytes", null],
+                    ["TX bytes - eth0", a.bytesTx, "bytes", null],
+                    ["RX erros - eth0", a.errosRx, "eventos", null],
+                    ["TX erros - eth0", a.errosTx, "eventos", null],
+                    ["RX drops - eth0", a.descartesRx, "eventos", null]
+                );
+                return valores.filter(([, valor]) => valor !== null).map(([tipo, valor, unidade, descricao]) =>
+                    [tipo, valor, new Date(a.t), unidade, values.maquina, configuracao.componentes_id,
+                        configuracao.id, configuracao.id, descricao]);
+            });
+            await conexao.query(`INSERT INTO captura
+                (tipo, valor, data_hora, unidade_medida, maquina_id, componentes_id,
+                configuracao_maquina_maquina_id, configuracao_maquina_componentes_id, descricao) VALUES ?`, [detalhes]);
             const taxas = grupo.filter(a => !a.motivo).flatMap(a => [["Download - eth0", a.bytesRx], ["Upload - eth0", a.bytesTx]]
                 .map(([tipo, bytes]) => [tipo, bytes / 7500000, new Date(a.t), "Mbps", values.maquina,
                     configuracao.componentes_id, configuracao.id, configuracao.id]));

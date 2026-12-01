@@ -78,8 +78,8 @@ function montar(dados, { company, issuedBy }) {
             tabela('network-occurrences', 'Ocorrências de rede', ['Horário UTC', 'Origem', 'Registro', 'Quantidade'],
                 ocorrencias.map(o => [iso(o.instante), o.origem, o.descricao, o.quantidade])),
             tabela('network-collection', 'Dados da coleta', ['Indicador', 'Registro'], [
-                ['Última medição de tráfego', k.ultimoColetadoEm], ['Última medição de pacotes', p.coletadoEm],
-                ['Estado da interface', k.estado], ['Estado registrado em', k.estadoEm],
+                ['Última medição de tráfego', k.ultimoColetadoEm],
+                ['Estado da interface', k.estado && k.estadoEm ? `${k.estado} · ${iso(k.estadoEm)}` : k.estado],
                 ['Intervalos usados nos totais', k.intervalosValidos], ['Tempo observado (segundos)', k.duracaoObservadaSegundos]
             ])
         ], limitations,

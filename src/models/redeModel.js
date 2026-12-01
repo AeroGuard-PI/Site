@@ -12,9 +12,12 @@ function empresaRede(empresaId) {
     return consultar("SELECT id, razao_social AS nome FROM empresa WHERE id = ?", [empresaId]);
 }
 
-function possuiCapturaRede() {
-    return consultar(`SELECT 1 FROM information_schema.tables
-        WHERE table_schema = DATABASE() AND table_name = 'captura_rede'`).then(linhas => linhas.length > 0);
+function possuiDetalhesRede(empresaId) {
+    return consultar(`SELECT 1 FROM captura cp
+        JOIN maquina m ON m.id = cp.maquina_id
+        JOIN componentes c ON c.id = cp.componentes_id AND c.nome = 'Rede'
+        WHERE m.fkEmpresa = ? AND cp.tipo LIKE 'Coletado - %' AND cp.unidade_medida = 'epoch_ms'
+        LIMIT 1`, [empresaId]).then(linhas => linhas.length > 0);
 }
 
 function configuracoesRede(empresaId) {
@@ -46,16 +49,28 @@ function interfacesRede(empresaId, ampliada) {
     let observacoes = basica;
     if (ampliada) {
         observacoes += ` UNION ALL
-            SELECT maquinaId, hostname, interface, coletadoEm, recebidoEm, estado, 'AMPLIADA' AS fonte FROM (
-                SELECT m.id AS maquinaId, m.hostname, cr.interface_nome AS interface,
-                    cr.coletado_em AS coletadoEm, cr.recebido_em AS recebidoEm, cr.estado_operacional AS estado,
-                    ROW_NUMBER() OVER (PARTITION BY cr.maquina_id, cr.interface_nome ORDER BY cr.coletado_em DESC) AS p
-                FROM captura_rede cr
-                JOIN maquina m ON m.id = cr.maquina_id
-                JOIN configuracao_maquina cm ON cm.id = cr.config_maquina_id AND cm.maquina_captura_id = m.id
+            SELECT atuais.maquinaId, atuais.hostname, atuais.interface, atuais.coletadoEm,
+                NULL AS recebidoEm, estado.descricao AS estado, 'AMPLIADA' AS fonte
+            FROM (
+                SELECT m.id AS maquinaId, m.hostname,
+                    SUBSTRING(cp.tipo, 12) COLLATE utf8mb4_0900_as_cs AS interface,
+                    FROM_UNIXTIME(CAST(cp.valor AS DECIMAL(20,0)) / 1000) AS coletadoEm, cp.data_hora,
+                    cp.configuracao_maquina_maquina_id AS configuracaoId,
+                    ROW_NUMBER() OVER (PARTITION BY cp.maquina_id, cp.tipo COLLATE utf8mb4_0900_as_cs
+                        ORDER BY cp.valor DESC, cp.id DESC) AS p
+                FROM captura cp JOIN maquina m ON m.id = cp.maquina_id
+                JOIN configuracao_maquina cm ON cm.id = cp.configuracao_maquina_maquina_id
+                    AND cm.id = cp.configuracao_maquina_componentes_id AND cm.maquina_captura_id = m.id
+                    AND cm.componentes_id = cp.componentes_id
                 JOIN componentes c ON c.id = cm.componentes_id AND c.nome = 'Rede'
-                WHERE m.fkEmpresa = ?
-            ) atuais WHERE p = 1`;
+                WHERE m.fkEmpresa = ? AND cp.tipo LIKE 'Coletado - %' AND cp.unidade_medida = 'epoch_ms'
+            ) atuais
+            LEFT JOIN captura estado ON estado.maquina_id = atuais.maquinaId
+                AND estado.configuracao_maquina_maquina_id = atuais.configuracaoId
+                AND estado.configuracao_maquina_componentes_id = atuais.configuracaoId
+                AND estado.data_hora = atuais.data_hora AND estado.unidade_medida = 'estado'
+                AND estado.tipo COLLATE utf8mb4_0900_as_cs = CONCAT('Estado - ', atuais.interface)
+            WHERE atuais.p = 1`;
         parametros.push(empresaId);
     }
     return consultar(`SELECT maquinaId, hostname, interface, DATE_FORMAT(coletadoEm, '%Y-%m-%dT%H:%i:%s.%fZ') AS coletadoEm, DATE_FORMAT(recebidoEm, '%Y-%m-%dT%H:%i:%s.%fZ') AS recebidoEm, estado, fonte FROM (
@@ -67,17 +82,36 @@ function interfacesRede(empresaId, ampliada) {
 
 function serieRede(empresaId, maquinaId, interfaceNome, inicio, fim, ampliada) {
     if (ampliada) {
+        const tipos = ['Coletado - ', 'Inicio - ', 'Duracao - ', 'RX bytes - ', 'TX bytes - ',
+            'RX erros - ', 'TX erros - ', 'RX drops - ', 'Estado - '].map(tipo => tipo + interfaceNome);
         return consultar(`
-            SELECT DATE_FORMAT(cr.inicio_em, '%Y-%m-%dT%H:%i:%s.%fZ') AS inicio_em, DATE_FORMAT(cr.coletado_em, '%Y-%m-%dT%H:%i:%s.%fZ') AS coletado_em, DATE_FORMAT(cr.recebido_em, '%Y-%m-%dT%H:%i:%s.%fZ') AS recebido_em, cr.duracao_ns, cr.delta_rx_bytes,
-                cr.delta_tx_bytes, cr.delta_rx_erros, cr.delta_tx_erros, cr.delta_rx_descartes,
-                cr.estado_operacional, cr.motivo_intervalo
-            FROM captura_rede cr
-            JOIN maquina m ON m.id = cr.maquina_id
-            JOIN configuracao_maquina cm ON cm.id = cr.config_maquina_id AND cm.maquina_captura_id = m.id
+            SELECT DATE_FORMAT(FROM_UNIXTIME(CAST(MAX(CASE WHEN cp.tipo LIKE 'Inicio - %'
+                    AND cp.unidade_medida = 'epoch_ms' THEN cp.valor END) AS DECIMAL(20,0)) / 1000), '%Y-%m-%dT%H:%i:%s.%fZ') AS inicio_em,
+                DATE_FORMAT(FROM_UNIXTIME(CAST(MAX(CASE WHEN cp.tipo LIKE 'Coletado - %'
+                    AND cp.unidade_medida = 'epoch_ms' THEN cp.valor END) AS DECIMAL(20,0)) / 1000), '%Y-%m-%dT%H:%i:%s.%fZ') AS coletado_em,
+                NULL AS recebido_em,
+                MAX(CASE WHEN cp.tipo LIKE 'Duracao - %' AND cp.unidade_medida = 'ns' THEN cp.valor END) AS duracao_ns,
+                MAX(CASE WHEN cp.tipo LIKE 'RX bytes - %' AND cp.unidade_medida = 'bytes' THEN cp.valor END) AS delta_rx_bytes,
+                MAX(CASE WHEN cp.tipo LIKE 'TX bytes - %' AND cp.unidade_medida = 'bytes' THEN cp.valor END) AS delta_tx_bytes,
+                MAX(CASE WHEN cp.tipo LIKE 'RX erros - %' AND cp.unidade_medida = 'eventos' THEN cp.valor END) AS delta_rx_erros,
+                MAX(CASE WHEN cp.tipo LIKE 'TX erros - %' AND cp.unidade_medida = 'eventos' THEN cp.valor END) AS delta_tx_erros,
+                MAX(CASE WHEN cp.tipo LIKE 'RX drops - %' AND cp.unidade_medida = 'eventos' THEN cp.valor END) AS delta_rx_descartes,
+                MAX(CASE WHEN cp.tipo LIKE 'Estado - %' AND cp.unidade_medida = 'estado' THEN cp.descricao END) AS estado_operacional,
+                CASE WHEN COUNT(*) <> COUNT(DISTINCT cp.tipo) THEN 'LEITURAS_DUPLICADAS'
+                    ELSE MAX(CASE WHEN cp.tipo LIKE 'Coletado - %' THEN cp.descricao END) END AS motivo_intervalo
+            FROM captura cp JOIN maquina m ON m.id = cp.maquina_id
+            JOIN configuracao_maquina cm ON cm.id = cp.configuracao_maquina_maquina_id
+                AND cm.id = cp.configuracao_maquina_componentes_id AND cm.maquina_captura_id = m.id
+                AND cm.componentes_id = cp.componentes_id
             JOIN componentes c ON c.id = cm.componentes_id AND c.nome = 'Rede'
-            WHERE m.fkEmpresa = ? AND m.id = ? AND cr.interface_nome = ?
-                AND cr.coletado_em >= ? AND cr.coletado_em < ?
-            ORDER BY cr.coletado_em, cr.id LIMIT 200001`, [empresaId, maquinaId, interfaceNome, inicio, fim]);
+            WHERE m.fkEmpresa = ? AND m.id = ? AND cp.tipo COLLATE utf8mb4_0900_as_cs IN (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                AND cp.data_hora >= ? AND cp.data_hora < ?
+            GROUP BY cp.configuracao_maquina_maquina_id, cp.data_hora
+            HAVING MAX(CASE WHEN cp.tipo LIKE 'Coletado - %' AND cp.unidade_medida = 'epoch_ms' THEN cp.valor END) >= ?
+                AND MAX(CASE WHEN cp.tipo LIKE 'Coletado - %' AND cp.unidade_medida = 'epoch_ms' THEN cp.valor END) < ?
+            ORDER BY coletado_em, MIN(cp.id) LIMIT 200001`,
+        [empresaId, maquinaId, ...tipos, new Date(+new Date(inicio) - 1000), new Date(+new Date(fim) + 1000),
+            +new Date(inicio), +new Date(fim)]);
     }
     return consultar(`
         SELECT cp.tipo, cp.valor, DATE_FORMAT(cp.data_hora, '%Y-%m-%dT%H:%i:%s.%fZ') AS data_hora
@@ -129,4 +163,4 @@ function ocorrenciasTcp(empresaId, maquinaId, inicio, fim) {
         ORDER BY cp.data_hora DESC, cp.id DESC LIMIT 100`, [empresaId, maquinaId, inicio, fim]);
 }
 
-module.exports = { listarMaquinas: monitoramento.listarMaquinas, empresaRede, possuiCapturaRede, configuracoesRede, interfacesRede, serieRede, pacotesRede, tcpRede, ocorrenciasTcp };
+module.exports = { listarMaquinas: monitoramento.listarMaquinas, empresaRede, possuiDetalhesRede, configuracoesRede, interfacesRede, serieRede, pacotesRede, tcpRede, ocorrenciasTcp };

@@ -28,7 +28,7 @@ async function consultarRede(empresa, query = {}) {
     const empresaId = Number(empresa);
     const [empresas, maquinas, ampliada, configuracoes, slack] = await Promise.all([
         redeModel.empresaRede(empresaId), redeModel.listarMaquinas(empresaId),
-        redeModel.possuiCapturaRede(), redeModel.configuracoesRede(empresaId),
+        redeModel.possuiDetalhesRede(empresaId), redeModel.configuracoesRede(empresaId),
         slackReport.resolverDestino(empresaId).catch(erro => {
             if (erro.slackReportError) return null;
             throw erro;

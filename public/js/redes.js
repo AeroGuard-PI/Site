@@ -75,7 +75,7 @@
   function atualizarIdade() {
     if (!dados) return;
     const k = dados.indicadores;
-    const instante = medida === "pacotes" ? dados.pacotes.coletadoEm : k.ultimoRecebidoEm || k.ultimoColetadoEm;
+    const instante = medida === "pacotes" ? dados.pacotes.coletadoEm : k.ultimoColetadoEm;
     if (!instante) { $("freshness").textContent = "—"; return; }
     const agora = new Date(dados.geradoEm).getTime() + performance.now() - recebidoNoNavegador;
     const segundos = Math.floor((agora - new Date(instante).getTime()) / 1000);
@@ -148,7 +148,7 @@
     }
     $("rx-errors").textContent = numero(k.errosRx, 0); $("tx-errors").textContent = numero(k.errosTx, 0); $("rx-drops").textContent = numero(k.descartesRx, 0);
     $("counter-note").textContent = !temContadores ? "Sem dados de erros neste período" : k.contadoresParciais ? "Totais parciais: há registros indisponíveis" : "Totais nos trechos acompanhados";
-    $("freshness-label").textContent = trecho ? "Última medição do trecho" : medida === "pacotes" ? "Última captura de pacotes" : k.ultimoRecebidoEm ? "Última medição recebida" : "Última captura registrada";
+    $("freshness-label").textContent = trecho ? "Última medição do trecho" : medida === "pacotes" ? "Última captura de pacotes" : "Última medição coletada";
     $("capture-time").textContent = data(medida === "pacotes" ? dados.pacotes.coletadoEm : k.ultimoColetadoEm);
     $("mean-rx").textContent = taxa(k.mediaRx); $("mean-tx").textContent = taxa(k.mediaTx);
     $("volume-rx").textContent = volume(k.volumeRxBytes); $("volume-tx").textContent = volume(k.volumeTxBytes);

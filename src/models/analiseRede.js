@@ -61,7 +61,8 @@ function analisarRede(linhas, fonte, inicio, fim, historicoBasico = []) {
         CONTADOR_REINICIADO: "Os contadores reiniciaram; a taxa desta medição não foi calculada.",
         INTERFACE_ALTERADA: "O endereço da interface mudou; foi criada uma nova referência.",
         RELOGIO_ALTERADO: "O relógio mudou; a comparação entre as medições foi descartada.",
-        TEMPO_INVALIDO: "A duração da medição não pôde ser usada no cálculo."
+        TEMPO_INVALIDO: "A duração da medição não pôde ser usada no cálculo.",
+        LEITURAS_DUPLICADAS: "Há registros repetidos neste horário; os totais desta medição não foram calculados."
     };
     const contadores = { errosRx: [], errosTx: [], descartesRx: [] };
     const campos = { errosRx: "delta_rx_erros", errosTx: "delta_tx_erros", descartesRx: "delta_rx_descartes" };
