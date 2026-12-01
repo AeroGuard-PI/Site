@@ -1,12 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+    preditiva,
     gerarProjecao2h,
     montarExposicao24h,
     resumirMaquina,
     compararMaquinasNoRanking,
     enriquecerFrota
 } = require("../src/controllers/monitoramentoController");
+const monitoramentoModel = require("../src/models/monitoramentoModel");
 
 test("gerarProjecao2h mantem horario local da serie sem deslocamento UTC e vira meia-noite", () => {
     const recursos = {
@@ -168,4 +170,74 @@ test("compararMaquinasNoRanking mantem SAUDAVEL antes de CALIBRANDO mesmo com ma
     const ordenado = [calibrando, saudavel].sort(compararMaquinasNoRanking);
     assert.equal(ordenado[0].hostname, "SRV-OK");
     assert.equal(ordenado[1].hostname, "SRV-CAL");
+});
+
+test("resumirMaquina desempata dois RISCO_ALTO com minutos_restantes 0 pela menor margem", () => {
+    const resumo = resumirMaquina(9, "SRV-PLATO-09", "Linux", [
+        { componente: "Memória", uso_atual: 81.0, taxa_hora: 0, limite_alerta: 80, minutos_restantes: 0, estado: "RISCO_ALTO", diagnostico: "Limiar atingido (81.0% / 80%)" },
+        { componente: "CPU", uso_atual: 98.0, taxa_hora: 0, limite_alerta: 80, minutos_restantes: 0, estado: "RISCO_ALTO", diagnostico: "Limiar atingido (98.0% / 80%)" }
+    ]);
+
+    assert.equal(resumo.componente_principal, "CPU");
+    assert.equal(resumo.minutos_restantes, 0);
+});
+
+test("preditiva valida empresaId, trata frota vazia, retorna selecao com series/projecoes e trata erro 500", async () => {
+    function chamarPreditiva(req) {
+        return new Promise((resolve) => {
+            const resposta = { statusCode: 200, body: null };
+            const res = {
+                status: function (codigo) {
+                    resposta.statusCode = codigo;
+                    return res;
+                },
+                json: function (payload) {
+                    resposta.body = payload;
+                    resolve(resposta);
+                }
+            };
+            preditiva(req, res);
+        });
+    }
+
+    const origPrevisoes = monitoramentoModel.previsoesPorEmpresa;
+    const origExposicao = monitoramentoModel.exposicaoRisco24hEmpresa;
+    const origSerie = monitoramentoModel.serieMinutoPorMaquina;
+
+    try {
+        const resInvalido = await chamarPreditiva({ params: { empresaId: "abc" }, query: {} });
+        assert.equal(resInvalido.statusCode, 400);
+
+        monitoramentoModel.previsoesPorEmpresa = async () => [];
+        monitoramentoModel.exposicaoRisco24hEmpresa = async () => [];
+        const resVazio = await chamarPreditiva({ params: { empresaId: "1" }, query: {} });
+        assert.equal(resVazio.statusCode, 200);
+        assert.deepEqual(resVazio.body.ranking, []);
+        assert.equal(resVazio.body.selecionada, null);
+
+        monitoramentoModel.previsoesPorEmpresa = async () => [
+            { maquina_id: 5, hostname: "SRV-GATEWAY-02", so: "Linux", componente: "CPU", uso_atual: 86.0, taxa_hora: 2.0, limite_alerta: 80, minutos_restantes: 0, estado: "RISCO_ALTO", diagnostico: "Limiar atingido" }
+        ];
+        monitoramentoModel.exposicaoRisco24hEmpresa = async () => [
+            { maquina_id: 5, minutos_em_risco: 120, alertas_24h: 4, pico_24h: 88.5 }
+        ];
+        monitoramentoModel.serieMinutoPorMaquina = async () => [
+            { componente: "CPU", minuto: "2026-11-27 10:00:00", valor: 86.0 }
+        ];
+        const resOk = await chamarPreditiva({ params: { empresaId: "1" }, query: { maquinaId: "999" } });
+        assert.equal(resOk.statusCode, 200);
+        assert.equal(resOk.body.selecionada.id, 5);
+        assert.equal(resOk.body.series.CPU.length, 1);
+        assert.equal(resOk.body.projecoes.CPU.length, 121);
+
+        monitoramentoModel.previsoesPorEmpresa = async () => {
+            throw new Error("falha simulada");
+        };
+        const resErro = await chamarPreditiva({ params: { empresaId: "1" }, query: {} });
+        assert.equal(resErro.statusCode, 500);
+    } finally {
+        monitoramentoModel.previsoesPorEmpresa = origPrevisoes;
+        monitoramentoModel.exposicaoRisco24hEmpresa = origExposicao;
+        monitoramentoModel.serieMinutoPorMaquina = origSerie;
+    }
 });

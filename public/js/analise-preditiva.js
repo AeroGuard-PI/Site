@@ -231,6 +231,7 @@
   let chart = null;
   let indiceTransicaoAtual = -1;
   let carregando = false;
+  let recarregarPendente = false;
   let enviandoSlack = false;
 
   const ROTULOS_ESTADO = {
@@ -276,22 +277,43 @@
     return horarioPrevisto.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   }
 
-  function formatarPrazo(minutos, estado) {
+  function formatarPrazo(minutos, estado, curto) {
     if (estado === "CALIBRANDO") return "Calibrando";
     if (estado === "SEM_SINAL") return "Sem sinal";
     if (estado === "SAUDAVEL") return "Sem risco";
-    if (minutos === 0) return "Atingido";
-    if (minutos === null || minutos === undefined) return "Sem risco";
-    if (minutos < 60) return `~${minutos} min`;
-    if (minutos >= 1440) {
-      const dias = Math.ceil(minutos / 1440);
+    if (minutos === null || minutos === undefined) {
+      if (estado === "RISCO_ALTO" || estado === "ATENCAO") return "sem prazo";
+      return "Sem risco";
+    }
+    const totalMin = Math.max(0, Math.round(Number(minutos)));
+    if (totalMin === 0) {
+      if (curto) return "0m";
+      return "Atingido";
+    }
+    if (curto) {
+      if (totalMin < 60) return `~${totalMin}m`;
+      if (totalMin < 1440) {
+        const horas = Math.floor(totalMin / 60);
+        const resto = totalMin % 60;
+        if (horas < 3 && resto > 0) return `~${horas}h${resto}m`;
+        return `~${horas}h`;
+      }
+      const totalHoras = Math.round(totalMin / 60);
+      const dias = Math.floor(totalHoras / 24);
+      const restoHoras = totalHoras % 24;
+      if (restoHoras > 0) return `~${dias}d ${restoHoras}h`;
+      return `~${dias}d`;
+    }
+    if (totalMin < 60) return `~${totalMin} min`;
+    if (totalMin >= 1440) {
+      const dias = Math.ceil(totalMin / 1440);
       if (dias === 1) {
         return "~1 dia";
       }
       return `~${dias} dias`;
     }
-    const horas = Math.floor(minutos / 60);
-    const minutosRestantes = minutos % 60;
+    const horas = Math.floor(totalMin / 60);
+    const minutosRestantes = totalMin % 60;
     if (minutosRestantes) {
       return `~${horas}h ${minutosRestantes}m`;
     }
@@ -311,34 +333,6 @@
 
   function limitarPercentual(valor) {
     return Math.max(0, Math.min(100, Number(valor) || 0));
-  }
-
-  function formatarPrazoCurto(minutos) {
-    if (minutos === null || minutos === undefined) {
-      return "-";
-    }
-    const totalMin = Math.max(0, Math.round(Number(minutos)));
-    if (totalMin === 0) {
-      return "0m";
-    }
-    if (totalMin < 60) {
-      return `~${totalMin}m`;
-    }
-    if (totalMin < 1440) {
-      const horas = Math.floor(totalMin / 60);
-      const resto = totalMin % 60;
-      if (horas < 3 && resto > 0) {
-        return `~${horas}h${resto}m`;
-      }
-      return `~${horas}h`;
-    }
-    const totalHoras = Math.round(totalMin / 60);
-    const dias = Math.floor(totalHoras / 24);
-    const restoHoras = totalHoras % 24;
-    if (restoHoras > 0) {
-      return `~${dias}d ${restoHoras}h`;
-    }
-    return `~${dias}d`;
   }
 
   function formatarHorasMinutos(minutos) {
@@ -365,147 +359,6 @@
         .replace(/\s*segundos?/i, "s");
     }
     return "";
-  }
-
-  function analisarRecurso(componente, recurso, minRisco24h) {
-    const base = {
-      componente: componente,
-      recurso: recurso,
-      modo: "SEM_SINAL",
-      uso: null,
-      taxa: null,
-      limite: 80,
-      margem: null,
-      minutosEta: null,
-      minRisco24h: Math.max(0, obterNumeroOuZero(minRisco24h))
-    };
-
-    if (!recurso || recurso.estado === "SEM_SINAL" || recurso.uso_atual === null || recurso.uso_atual === undefined) {
-      return base;
-    }
-    const uso = Number(recurso.uso_atual);
-    if (Number.isNaN(uso)) {
-      return base;
-    }
-
-    const limite = lerLimiteAlerta(recurso);
-    base.uso = uso;
-    base.limite = limite;
-    base.margem = Number((limite - uso).toFixed(1));
-
-    if (recurso.taxa_hora !== null && recurso.taxa_hora !== undefined && !Number.isNaN(Number(recurso.taxa_hora))) {
-      base.taxa = Number(recurso.taxa_hora);
-    }
-
-    if (recurso.estado === "CALIBRANDO") {
-      base.modo = "CALIBRANDO";
-      return base;
-    }
-
-    if (uso >= limite) {
-      const min100 = calcularEta100Min(recurso);
-      if (min100 !== null && min100 <= MINUTOS_MAX_ATE_100) {
-        base.modo = "RAMPA_100";
-        base.minutosEta = Math.max(1, min100);
-        return base;
-      }
-      base.modo = "PLATO_ACIMA_80";
-      return base;
-    }
-
-    const min80 = calcularEta80Min(recurso);
-    if (min80 !== null && min80 <= MINUTOS_MAX_ATE_80) {
-      base.modo = "RAMPA_80";
-      base.minutosEta = Math.max(1, min80);
-      return base;
-    }
-
-    const diagLower = String(recurso.diagnostico || "").toLowerCase();
-    if (recurso.estado === "ATENCAO" && (diagLower.indexOf("carga instável") !== -1 || diagLower.indexOf("oscilação") !== -1)) {
-      base.modo = "INSTAVEL";
-      return base;
-    }
-
-    base.modo = "ESTAVEL_ABAIXO_80";
-    return base;
-  }
-
-  function prioridadeAnalise(analise) {
-    if (analise.modo === "RAMPA_80" && analise.minutosEta !== null && analise.minutosEta <= 60) {
-      return 0;
-    }
-    if (analise.modo === "RAMPA_100") {
-      return 1;
-    }
-    if (analise.modo === "PLATO_ACIMA_80") {
-      return 2;
-    }
-    if (analise.modo === "RAMPA_80") {
-      return 3;
-    }
-    if (analise.modo === "INSTAVEL") {
-      return 4;
-    }
-    if (analise.modo === "ESTAVEL_ABAIXO_80" && analise.recurso && analise.recurso.estado === "ATENCAO") {
-      return 4;
-    }
-    if (analise.modo === "ESTAVEL_ABAIXO_80") {
-      return 5;
-    }
-    if (analise.modo === "CALIBRANDO") {
-      return 6;
-    }
-    return 7;
-  }
-
-  function analiseEhMelhor(candidata, atual) {
-    if (!atual) {
-      return true;
-    }
-    const prioCand = prioridadeAnalise(candidata);
-    const prioAtual = prioridadeAnalise(atual);
-    if (prioCand !== prioAtual) {
-      return prioCand < prioAtual;
-    }
-    if (candidata.minutosEta !== null && atual.minutosEta !== null) {
-      return candidata.minutosEta < atual.minutosEta;
-    }
-    if (candidata.uso !== null && atual.uso !== null && candidata.modo === "PLATO_ACIMA_80") {
-      return candidata.uso > atual.uso;
-    }
-    if (candidata.margem !== null && atual.margem !== null) {
-      return candidata.margem < atual.margem;
-    }
-    return false;
-  }
-
-  function obterAnalisePrincipalMaquina(maquina) {
-    if (!maquina || !maquina.recursos) {
-      return analisarRecurso("Memória", null, 0);
-    }
-    const minRisco = obterNumeroOuZero(maquina.exposicao_24h && maquina.exposicao_24h.minutos_em_risco);
-    if (maquina.estado === "SEM_SINAL") {
-      const compSemSinal = maquina.componente_principal || "Memória";
-      return analisarRecurso(compSemSinal, maquina.recursos[compSemSinal], minRisco);
-    }
-
-    const componentes = ["CPU", "Memória", "Disco"];
-    let melhor = null;
-    for (let i = 0; i < componentes.length; i++) {
-      const nome = componentes[i];
-      const rec = maquina.recursos[nome];
-      if (!rec) {
-        continue;
-      }
-      const analise = analisarRecurso(nome, rec, minRisco);
-      if (analiseEhMelhor(analise, melhor)) {
-        melhor = analise;
-      }
-    }
-    if (melhor) {
-      return melhor;
-    }
-    return analisarRecurso(maquina.componente_principal || "Memória", null, minRisco);
   }
 
   function obterMenorMargemMaquina(maquina) {
@@ -640,22 +493,6 @@
       return `Ação imediata em ${componente} (${prazo}). Verifique os processos ativos e acione a equipe no Slack.`;
     }
     return `Monitore ${componente} de perto (${prazo}). Avalie redistribuir a carga antes de atingir o limite.`;
-  }
-
-  function definirTextoComServidor(el, antes, hostname, depois) {
-    if (!el) return;
-    el.textContent = "";
-    if (antes) {
-      el.appendChild(document.createTextNode(antes));
-    }
-    if (hostname) {
-      const strong = document.createElement("strong");
-      strong.textContent = hostname;
-      el.appendChild(strong);
-    }
-    if (depois) {
-      el.appendChild(document.createTextNode(depois));
-    }
   }
 
   function montarTextoSituacaoAtual(selecionada) {
@@ -832,46 +669,59 @@
       return { texto: "Calibrando", classe: "" };
     }
 
-    const analise = obterAnalisePrincipalMaquina(item);
-    let nomeCurto = analise.componente || "Sistema";
+    const comp = item.componente_principal || "Sistema";
+    const rec = item.recursos && item.recursos[comp];
+    let nomeCurto = comp;
     if (nomeCurto === "Memória") {
       nomeCurto = "RAM";
     }
 
-    if (analise.modo === "RAMPA_100") {
-      return {
-        texto: nomeCurto + " " + formatarPrazoCurto(analise.minutosEta) + " p/ 100%",
-        classe: "insights-server-meta--danger"
-      };
-    }
-    if (analise.modo === "PLATO_ACIMA_80") {
-      return {
-        texto: nomeCurto + " >" + Math.round(analise.limite) + "% sem alívio",
-        classe: "insights-server-meta--danger"
-      };
-    }
-    if (analise.modo === "RAMPA_80") {
-      let classeRampa = "insights-server-meta--tight";
-      if (analise.minutosEta <= 60) {
-        classeRampa = "insights-server-meta--danger";
+    if (rec && rec.uso_atual !== null && rec.uso_atual !== undefined && !Number.isNaN(Number(rec.uso_atual))) {
+      const uso = Number(rec.uso_atual);
+      const limite = lerLimiteAlerta(rec);
+
+      if (uso >= limite) {
+        const min100 = calcularEta100Min(rec);
+        if (min100 !== null && min100 <= MINUTOS_MAX_ATE_100) {
+          return {
+            texto: nomeCurto + " " + formatarPrazo(Math.max(1, min100), "RISCO_ALTO", true) + " p/ 100%",
+            classe: "insights-server-meta--danger"
+          };
+        }
+        return {
+          texto: nomeCurto + " >" + Math.round(limite) + "% sem alívio",
+          classe: "insights-server-meta--danger"
+        };
       }
-      return {
-        texto: nomeCurto + " " + formatarPrazoCurto(analise.minutosEta) + " p/ " + Math.round(analise.limite) + "%",
-        classe: classeRampa
-      };
+
+      const min80 = calcularEta80Min(rec);
+      if (min80 !== null && min80 <= MINUTOS_MAX_ATE_80) {
+        let classeRampa = "insights-server-meta--tight";
+        if (min80 <= 60) {
+          classeRampa = "insights-server-meta--danger";
+        }
+        return {
+          texto: nomeCurto + " " + formatarPrazo(Math.max(1, min80), rec.estado, true) + " p/ " + Math.round(limite) + "%",
+          classe: classeRampa
+        };
+      }
+
+      const diagLower = String(rec.diagnostico || "").toLowerCase();
+      if (rec.estado === "ATENCAO" && (diagLower.indexOf("carga instável") !== -1 || diagLower.indexOf("oscilação") !== -1)) {
+        return {
+          texto: nomeCurto + " oscilante",
+          classe: "insights-server-meta--tight"
+        };
+      }
+
+      if (rec.margem_limite !== null && rec.margem_limite !== undefined && !Number.isNaN(Number(rec.margem_limite)) && Number(rec.margem_limite) <= 10) {
+        return {
+          texto: nomeCurto + " · margem curta",
+          classe: "insights-server-meta--tight"
+        };
+      }
     }
-    if (analise.modo === "INSTAVEL") {
-      return {
-        texto: nomeCurto + " oscilante",
-        classe: "insights-server-meta--tight"
-      };
-    }
-    if (analise.margem !== null && analise.margem <= 10) {
-      return {
-        texto: nomeCurto + " · margem curta",
-        classe: "insights-server-meta--tight"
-      };
-    }
+
     if (menorMargem && menorMargem.margem <= 10) {
       let compMargem = menorMargem.componente;
       if (compMargem === "Memória") {
@@ -1028,7 +878,12 @@
 
     if (saudeCardSub) {
       if (selecionada && selecionada.hostname) {
-        definirTextoComServidor(saudeCardSub, "Nota geral de ", selecionada.hostname, " (CPU, RAM e Disco)");
+        const strongHost = document.createElement("strong");
+        strongHost.textContent = selecionada.hostname;
+        saudeCardSub.textContent = "";
+        saudeCardSub.appendChild(document.createTextNode("Nota geral de "));
+        saudeCardSub.appendChild(strongHost);
+        saudeCardSub.appendChild(document.createTextNode(" (CPU, RAM e Disco)"));
       } else {
         saudeCardSub.textContent = "Nota geral da máquina (CPU, RAM e Disco)";
       }
@@ -1075,7 +930,10 @@
         if (!linha) continue;
 
         const rec = selecionada && selecionada.recursos && selecionada.recursos[nome];
-        const descInfo = (saude.descontos && saude.descontos[nome]) || calcularDescontoRecurso(null, false);
+        let descInfo = null;
+        if (selecionada && saude.nota !== null && saude.descontos) {
+          descInfo = saude.descontos[nome] || calcularDescontoRecurso(null, false);
+        }
         const detEl = linha.querySelector('[data-bd-detail="' + nome + '"]');
         const ptsEl = linha.querySelector('[data-bd-pts="' + nome + '"]');
 
@@ -1083,7 +941,7 @@
           if (!selecionada || saude.nota === null) {
             detEl.textContent = saude.rotulo;
           } else if (rec && rec.uso_atual !== null && rec.uso_atual !== undefined) {
-            if (descInfo.motivos.length > 0) {
+            if (descInfo && descInfo.motivos.length > 0) {
               detEl.textContent = descInfo.motivos.join(" · ");
             } else {
               detEl.textContent = "Faixa segura (< 70%)";
@@ -1097,7 +955,7 @@
           if (!selecionada || saude.nota === null) {
             ptsEl.className = "insights2-bd-pts insights2-bd-pts--neutral";
             ptsEl.textContent = "--";
-          } else if (descInfo.desconto > 0) {
+          } else if (descInfo && descInfo.desconto > 0) {
             ptsEl.className = "insights2-bd-pts insights2-bd-pts--" + descInfo.severidade;
             ptsEl.textContent = "-" + descInfo.desconto + " pts";
           } else {
@@ -1115,7 +973,6 @@
     const dadosProjecao = [];
     const dadosLimite = [];
     const raiosPontoProjecao = [];
-    const totalFuturo = Math.max(0, projecao.length - 1);
 
     for (let i = 0; i < historico.length; i++) {
       rotulos.push(formatarHora(historico[i].minuto));
@@ -1140,11 +997,6 @@
       raiosPontoProjecao.push(5);
       for (let i = 1; i < projecao.length; i++) {
         dadosProjecao.push(projecao[i].valor);
-        raiosPontoProjecao.push(0);
-      }
-    } else {
-      for (let i = 0; i < totalFuturo; i++) {
-        dadosProjecao.push(null);
         raiosPontoProjecao.push(0);
       }
     }
@@ -1190,11 +1042,14 @@
       return `${componente} está em ${usoTexto} agora e já ultrapassou o limite de ${limite}%.`;
     }
     if ((recurso.estado === "RISCO_ALTO" || recurso.estado === "ATENCAO") && usoTexto) {
-      const horarioRuptura = calcularHorarioRuptura(ultimoMinuto, recurso.minutos_restantes);
-      if (horarioRuptura) {
-        return `${componente} está em ${usoTexto} agora (${taxaTexto}). Nesse ritmo, atinge o limite de ${limite}% às ${horarioRuptura} (${prazoTexto}).`;
+      if (recurso.minutos_restantes !== null && recurso.minutos_restantes !== undefined && Number(recurso.minutos_restantes) > 0) {
+        const horarioRuptura = calcularHorarioRuptura(ultimoMinuto, recurso.minutos_restantes);
+        if (horarioRuptura) {
+          return `${componente} está em ${usoTexto} agora (${taxaTexto}). Nesse ritmo, atinge o limite de ${limite}% às ${horarioRuptura} (${prazoTexto}).`;
+        }
+        return `${componente} está em ${usoTexto} agora (${taxaTexto}). Nesse ritmo, atinge o limite de ${limite}% em ${prazoTexto}.`;
       }
-      return `${componente} está em ${usoTexto} agora (${taxaTexto}). Nesse ritmo, atinge o limite de ${limite}% em ${prazoTexto}.`;
+      return `${componente} está em ${usoTexto} agora (${taxaTexto}). ${recurso.diagnostico || ""}`.trim();
     }
     if (usoTexto) {
       return `${componente} está em ${usoTexto} agora (${taxaTexto}). Sem previsão de atingir o limite de ${limite}% nas próximas 2h.`;
@@ -1419,7 +1274,10 @@
       adicionarAlerta(diagnosticoLista, "Sessão expirada", "Faça login para consultar os insights preditivos.", "warning");
       return;
     }
-    if (carregando) return;
+    if (carregando) {
+      recarregarPendente = true;
+      return;
+    }
     carregando = true;
     try {
       const parametros = new URLSearchParams();
@@ -1447,6 +1305,9 @@
       }
       if (!dados) {
         throw new Error("Resposta inválida do servidor.");
+      }
+      if (recarregarPendente) {
+        return;
       }
 
       ultimoPayload = dados;
@@ -1481,6 +1342,10 @@
       }
     } finally {
       carregando = false;
+      if (recarregarPendente) {
+        recarregarPendente = false;
+        carregar();
+      }
     }
   }
 
@@ -1514,6 +1379,15 @@
     });
   }
 
+  function fecharModalLegenda() {
+    if (!modalLegenda) return;
+    if (typeof modalLegenda.close === "function") {
+      modalLegenda.close();
+    } else {
+      modalLegenda.removeAttribute("open");
+    }
+  }
+
   if (btnLegenda && modalLegenda) {
     btnLegenda.addEventListener("click", function () {
       if (typeof modalLegenda.showModal === "function") {
@@ -1525,23 +1399,13 @@
   }
 
   if (btnFecharLegenda && modalLegenda) {
-    btnFecharLegenda.addEventListener("click", function () {
-      if (typeof modalLegenda.close === "function") {
-        modalLegenda.close();
-      } else {
-        modalLegenda.removeAttribute("open");
-      }
-    });
+    btnFecharLegenda.addEventListener("click", fecharModalLegenda);
   }
 
   if (modalLegenda) {
     modalLegenda.addEventListener("click", function (evento) {
       if (evento.target === modalLegenda) {
-        if (typeof modalLegenda.close === "function") {
-          modalLegenda.close();
-        } else {
-          modalLegenda.removeAttribute("open");
-        }
+        fecharModalLegenda();
       }
     });
   }

@@ -161,6 +161,10 @@ function resumirMaquina(id, hostname, so, linhas) {
             } else if (item.minutos_restantes !== null) {
                 if (recursoPrincipal.minutos_restantes === null || item.minutos_restantes < recursoPrincipal.minutos_restantes) {
                     recursoPrincipal = item;
+                } else if (item.minutos_restantes === recursoPrincipal.minutos_restantes && item.margem_limite !== null) {
+                    if (recursoPrincipal.margem_limite === null || item.margem_limite < recursoPrincipal.margem_limite) {
+                        recursoPrincipal = item;
+                    }
                 }
             } else if (recursoPrincipal.minutos_restantes === null && item.margem_limite !== null) {
                 if (recursoPrincipal.margem_limite === null || item.margem_limite < recursoPrincipal.margem_limite) {
