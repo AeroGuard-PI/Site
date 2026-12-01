@@ -61,7 +61,6 @@
       return {
         desconto: 0,
         motivos: [],
-        statusCurto: "Sem dado",
         severidade: "neutral",
         eta80Min: null,
         eta100Min: null
@@ -73,7 +72,6 @@
       return {
         desconto: 0,
         motivos: [],
-        statusCurto: "Sem dado",
         severidade: "neutral",
         eta80Min: null,
         eta100Min: null
@@ -218,21 +216,40 @@
   const legendLimite = document.querySelector("#legend-limite");
 
   let maquinaSelecionadaId = null;
+  try {
+    const idSalvo = localStorage.getItem(storageKey);
+    if (idSalvo) {
+      maquinaSelecionadaId = idSalvo;
+    }
+  } catch (erroStorage) {
+    maquinaSelecionadaId = null;
+  }
   let componenteAtivo = "Memória";
   let focarComponentePrincipal = true;
   let paginaFrota = 1;
   let ultimoPayload = null;
   let chart = null;
+  let indiceTransicaoAtual = -1;
   let carregando = false;
   let enviandoSlack = false;
 
   const ROTULOS_ESTADO = {
-    RISCO_ALTO: { texto: "Risco Alto", dot: "dot--sm insights-dot--danger", bar: "is-danger" },
-    ATENCAO: { texto: "Atenção", dot: "dot--sm dot--warning", bar: "is-warning" },
-    CALIBRANDO: { texto: "Calibrando", dot: "dot--sm insights-dot--neutral", bar: "" },
-    SEM_SINAL: { texto: "Sem Sinal", dot: "dot--sm insights-dot--neutral", bar: "" },
-    SAUDAVEL: { texto: "Saudável", dot: "dot--sm dot--success", bar: "" }
+    RISCO_ALTO: { texto: "Risco Alto", dot: "dot--sm insights-dot--danger" },
+    ATENCAO: { texto: "Atenção", dot: "dot--sm dot--warning" },
+    CALIBRANDO: { texto: "Calibrando", dot: "dot--sm insights-dot--neutral" },
+    SEM_SINAL: { texto: "Sem Sinal", dot: "dot--sm insights-dot--neutral" },
+    SAUDAVEL: { texto: "Saudável", dot: "dot--sm dot--success" }
   };
+
+  function lerLimiteAlerta(recurso) {
+    if (recurso && recurso.limite_alerta !== null && recurso.limite_alerta !== undefined) {
+      const limite = Number(recurso.limite_alerta);
+      if (!Number.isNaN(limite) && limite > 0) {
+        return limite;
+      }
+    }
+    return 80;
+  }
 
   function formatarHora(dataTexto) {
     const data = new Date(String(dataTexto).replace(" ", "T"));
@@ -371,11 +388,7 @@
       return base;
     }
 
-    let limite = 80;
-    if (recurso.limite_alerta !== null && recurso.limite_alerta !== undefined && Number(recurso.limite_alerta) > 0) {
-      limite = Number(recurso.limite_alerta);
-    }
-
+    const limite = lerLimiteAlerta(recurso);
     base.uso = uso;
     base.limite = limite;
     base.margem = Number((limite - uso).toFixed(1));
@@ -390,28 +403,21 @@
     }
 
     if (uso >= limite) {
-      if (base.taxa !== null && base.taxa >= TAXA_MIN_ATE_100) {
-        let min100 = 0;
-        if (uso < 100) {
-          min100 = Math.max(1, Math.ceil(((100 - uso) / base.taxa) * 60));
-        }
-        if (min100 <= MINUTOS_MAX_ATE_100) {
-          base.modo = "RAMPA_100";
-          base.minutosEta = min100;
-          return base;
-        }
+      const min100 = calcularEta100Min(recurso);
+      if (min100 !== null && min100 <= MINUTOS_MAX_ATE_100) {
+        base.modo = "RAMPA_100";
+        base.minutosEta = Math.max(1, min100);
+        return base;
       }
       base.modo = "PLATO_ACIMA_80";
       return base;
     }
 
-    if (base.taxa !== null && base.taxa >= TAXA_MIN_ATE_80) {
-      const min80 = Math.max(1, Math.ceil(((limite - uso) / base.taxa) * 60));
-      if (min80 <= MINUTOS_MAX_ATE_80) {
-        base.modo = "RAMPA_80";
-        base.minutosEta = min80;
-        return base;
-      }
+    const min80 = calcularEta80Min(recurso);
+    if (min80 !== null && min80 <= MINUTOS_MAX_ATE_80) {
+      base.modo = "RAMPA_80";
+      base.minutosEta = Math.max(1, min80);
+      return base;
     }
 
     const diagLower = String(recurso.diagnostico || "").toLowerCase();
@@ -794,7 +800,11 @@
     if (!id || Number(maquinaSelecionadaId) === Number(id)) return;
     maquinaSelecionadaId = id;
     focarComponentePrincipal = true;
-    localStorage.setItem(storageKey, String(id));
+    try {
+      localStorage.setItem(storageKey, String(id));
+    } catch (erroStorage) {
+      // Navegador pode bloquear localStorage em aba privada.
+    }
     definirFeedbackSlack("", "");
     carregar();
   }
@@ -1153,8 +1163,8 @@
       return "Previsão calculada automaticamente conforme o uso recente.";
     }
     let usoTexto = "";
-    if (recurso.uso_atual !== null && recurso.uso_atual !== undefined) {
-      usoTexto = `${recurso.uso_atual.toFixed(1)}%`;
+    if (recurso.uso_atual !== null && recurso.uso_atual !== undefined && !Number.isNaN(Number(recurso.uso_atual))) {
+      usoTexto = `${Number(recurso.uso_atual).toFixed(1)}%`;
     }
     if (recurso.estado === "SEM_SINAL") {
       return `${componente}: sem sinal do coletor há mais de 30s. Previsão de 2h pausada.`;
@@ -1189,14 +1199,14 @@
     if (usoTexto) {
       return `${componente} está em ${usoTexto} agora (${taxaTexto}). Sem previsão de atingir o limite de ${limite}% nas próximas 2h.`;
     }
-    return recurso.diagnostico;
+    return recurso.diagnostico || "";
   }
 
-  function criarPluginDivisorAgora(indiceTransicao) {
+  function criarPluginDivisorAgora() {
     return {
       id: "divisorAgora",
       beforeDatasetsDraw: function (grafico) {
-        if (indiceTransicao < 0) {
+        if (indiceTransicaoAtual < 0) {
           return;
         }
         const escalaX = grafico.scales.x;
@@ -1204,7 +1214,7 @@
         if (!escalaX || !area) {
           return;
         }
-        const x = escalaX.getPixelForValue(indiceTransicao);
+        const x = escalaX.getPixelForValue(indiceTransicaoAtual);
         if (Number.isNaN(x)) {
           return;
         }
@@ -1237,12 +1247,82 @@
     };
   }
 
-  function renderizarGrafico() {
+  function criarOpcoesGrafico() {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: "#10161F",
+          borderColor: "rgba(184,194,204,0.24)",
+          borderWidth: 1,
+          titleColor: "#FFFFFF",
+          bodyColor: "#EAF0F6",
+          padding: 10,
+          filter: function (item) {
+            return item.parsed.y !== null;
+          },
+          callbacks: {
+            title: function (itens) {
+              if (!itens.length) {
+                return "";
+              }
+              const rotulo = itens[0].label;
+              const indice = itens[0].dataIndex;
+              if (indiceTransicaoAtual >= 0 && indice === indiceTransicaoAtual) {
+                return `${rotulo} (agora)`;
+              }
+              if (indiceTransicaoAtual >= 0 && indice > indiceTransicaoAtual) {
+                return `${rotulo} (previsão)`;
+              }
+              return `${rotulo} (real)`;
+            },
+            label: function (context) {
+              return `${context.dataset.label}: ${Number(context.parsed.y).toFixed(1)}%`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: "rgba(184,194,204,0.65)",
+            autoSkip: true,
+            autoSkipPadding: 12,
+            includeBounds: true,
+            maxTicksLimit: 7,
+            maxRotation: 0
+          }
+        },
+        y: {
+          min: 0,
+          max: 100,
+          grid: { color: "rgba(184,194,204,0.07)" },
+          ticks: {
+            color: "rgba(184,194,204,0.65)",
+            callback: function (valor) {
+              return `${valor}%`;
+            }
+          }
+        }
+      }
+    };
+  }
+
+  function limparGrafico() {
+    indiceTransicaoAtual = -1;
     if (chart) {
       chart.destroy();
       chart = null;
     }
+  }
+
+  function renderizarGrafico() {
     if (!ultimoPayload || !ultimoPayload.selecionada) {
+      limparGrafico();
       chartFeedback.textContent = "Selecione um servidor para visualizar o histórico e a previsão.";
       return;
     }
@@ -1250,130 +1330,83 @@
     const historico = (ultimoPayload.series && ultimoPayload.series[componenteAtivo]) || [];
     const projecao = (ultimoPayload.projecoes && ultimoPayload.projecoes[componenteAtivo]) || [];
     const recurso = ultimoPayload.selecionada.recursos && ultimoPayload.selecionada.recursos[componenteAtivo];
-    let limite = 80;
-    if (recurso) {
-      limite = recurso.limite_alerta;
-    }
+    const limite = lerLimiteAlerta(recurso);
     if (legendLimite) {
       legendLimite.textContent = `Limite de alerta (${limite}%)`;
     }
 
     if (!historico.length) {
+      limparGrafico();
       chartSubtitulo.textContent = `${ultimoPayload.selecionada.hostname} · ${componenteAtivo}`;
       chartFeedback.textContent = `Sem capturas recentes de ${componenteAtivo} nas últimas 3 horas.`;
       return;
     }
 
-    const seriesGrafico = montarDadosDoGrafico(historico, projecao, limite);
-    let indiceTransicao = -1;
-    if (projecao.length > 0) {
-      indiceTransicao = historico.length - 1;
+    const canvas = document.querySelector("#insights-chart");
+    if (typeof Chart === "undefined" || !canvas) {
+      chartFeedback.textContent = "Não foi possível inicializar o gráfico na tela.";
+      return;
     }
 
-    chart = new Chart(document.querySelector("#insights-chart"), {
-      type: "line",
-      data: {
-        labels: seriesGrafico.rotulos,
-        datasets: [
-          {
-            label: "Uso real",
-            data: seriesGrafico.dadosHistorico,
-            borderColor: "#00aeef",
-            backgroundColor: "rgba(0,174,239,0.16)",
-            fill: true,
-            tension: 0.2,
-            borderWidth: 2,
-            pointRadius: 0
-          },
-          {
-            label: "Previsão",
-            data: seriesGrafico.dadosProjecao,
-            borderColor: "#5b8def",
-            borderDash: [6, 5],
-            fill: false,
-            tension: 0.1,
-            borderWidth: 2,
-            pointRadius: seriesGrafico.raiosPontoProjecao,
-            pointHoverRadius: 5,
-            pointBackgroundColor: "#5b8def",
-            pointBorderColor: "#151c26",
-            pointBorderWidth: 2
-          },
-          {
-            label: "Limite de alerta",
-            data: seriesGrafico.dadosLimite,
-            borderColor: "#f2b84b",
-            borderDash: [6, 5],
-            fill: false,
-            borderWidth: 1.5,
-            pointRadius: 0
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: "index", intersect: false },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            backgroundColor: "#10161F",
-            borderColor: "rgba(184,194,204,0.24)",
-            borderWidth: 1,
-            titleColor: "#FFFFFF",
-            bodyColor: "#EAF0F6",
-            padding: 10,
-            filter: function (item) {
-              return item.parsed.y !== null;
+    const seriesGrafico = montarDadosDoGrafico(historico, projecao, limite);
+    if (projecao.length > 0) {
+      indiceTransicaoAtual = historico.length - 1;
+    } else {
+      indiceTransicaoAtual = -1;
+    }
+
+    if (chart) {
+      chart.data.labels = seriesGrafico.rotulos;
+      chart.data.datasets[0].data = seriesGrafico.dadosHistorico;
+      chart.data.datasets[1].data = seriesGrafico.dadosProjecao;
+      chart.data.datasets[1].pointRadius = seriesGrafico.raiosPontoProjecao;
+      chart.data.datasets[2].data = seriesGrafico.dadosLimite;
+      chart.update("none");
+    } else {
+      chart = new Chart(canvas, {
+        type: "line",
+        data: {
+          labels: seriesGrafico.rotulos,
+          datasets: [
+            {
+              label: "Uso real",
+              data: seriesGrafico.dadosHistorico,
+              borderColor: "#00aeef",
+              backgroundColor: "rgba(0,174,239,0.16)",
+              fill: true,
+              tension: 0.2,
+              borderWidth: 2,
+              pointRadius: 0
             },
-            callbacks: {
-              title: function (itens) {
-                if (!itens.length) {
-                  return "";
-                }
-                const rotulo = itens[0].label;
-                const indice = itens[0].dataIndex;
-                if (indiceTransicao >= 0 && indice === indiceTransicao) {
-                  return `${rotulo} (agora)`;
-                }
-                if (indiceTransicao >= 0 && indice > indiceTransicao) {
-                  return `${rotulo} (previsão)`;
-                }
-                return `${rotulo} (real)`;
-              },
-              label: function (context) {
-                return `${context.dataset.label}: ${Number(context.parsed.y).toFixed(1)}%`;
-              }
+            {
+              label: "Previsão",
+              data: seriesGrafico.dadosProjecao,
+              borderColor: "#5b8def",
+              borderDash: [6, 5],
+              fill: false,
+              tension: 0.1,
+              borderWidth: 2,
+              pointRadius: seriesGrafico.raiosPontoProjecao,
+              pointHoverRadius: 5,
+              pointBackgroundColor: "#5b8def",
+              pointBorderColor: "#151c26",
+              pointBorderWidth: 2
+            },
+            {
+              label: "Limite de alerta",
+              data: seriesGrafico.dadosLimite,
+              borderColor: "#f2b84b",
+              borderDash: [6, 5],
+              fill: false,
+              borderWidth: 1.5,
+              pointRadius: 0
             }
-          }
+          ]
         },
-        scales: {
-          x: {
-            grid: { display: false },
-            ticks: {
-              color: "rgba(184,194,204,0.65)",
-              autoSkip: true,
-              autoSkipPadding: 12,
-              includeBounds: true,
-              maxTicksLimit: 7,
-              maxRotation: 0
-            }
-          },
-          y: {
-            min: 0,
-            max: 100,
-            grid: { color: "rgba(184,194,204,0.07)" },
-            ticks: {
-              color: "rgba(184,194,204,0.65)",
-              callback: function (valor) {
-                return `${valor}%`;
-              }
-            }
-          }
-        }
-      },
-      plugins: [criarPluginDivisorAgora(indiceTransicao)]
-    });
+        options: criarOpcoesGrafico(),
+        plugins: [criarPluginDivisorAgora()]
+      });
+    }
 
     const ultimoMinuto = historico[historico.length - 1].minuto;
     chartSubtitulo.textContent = `${ultimoPayload.selecionada.hostname} · ${componenteAtivo}`;
@@ -1399,18 +1432,28 @@
       }
 
       const resposta = await fetch(`/monitoramento/preditiva/${encodeURIComponent(empresaId)}${sufixo}`);
-      const dados = await resposta.json();
+      let dados = null;
+      try {
+        dados = await resposta.json();
+      } catch (erroJson) {
+        dados = null;
+      }
       if (!resposta.ok) {
-        let mensagemErro = "Não foi possível carregar os insights.";
-        if (dados.mensagem) {
+        let mensagemErro = `Não foi possível carregar os insights (HTTP ${resposta.status}).`;
+        if (dados && dados.mensagem) {
           mensagemErro = dados.mensagem;
         }
         throw new Error(mensagemErro);
+      }
+      if (!dados) {
+        throw new Error("Resposta inválida do servidor.");
       }
 
       ultimoPayload = dados;
       if (dados.selecionada) {
         maquinaSelecionadaId = dados.selecionada.id;
+      } else {
+        maquinaSelecionadaId = null;
       }
       if (focarComponentePrincipal && dados.selecionada && componenteValido(dados.selecionada.componente_principal)) {
         componenteAtivo = dados.selecionada.componente_principal;
@@ -1439,15 +1482,6 @@
     } finally {
       carregando = false;
     }
-  }
-
-  const elementosUsuario = document.querySelectorAll("[data-user-name]");
-  for (let i = 0; i < elementosUsuario.length; i++) {
-    let nomeUsuario = "Usuário";
-    if (sessionStorage.NOME_USUARIO) {
-      nomeUsuario = sessionStorage.NOME_USUARIO;
-    }
-    elementosUsuario[i].textContent = nomeUsuario;
   }
 
   select.addEventListener("change", function () {

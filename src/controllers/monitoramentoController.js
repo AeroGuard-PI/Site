@@ -30,10 +30,14 @@ function converterIdMaquina(valor) {
 }
 
 function converterNumeroOuPadrao(valor, padrao) {
-    if (valor !== null && valor !== undefined) {
-        return Number(valor);
+    if (valor === null || valor === undefined || valor === "") {
+        return padrao;
     }
-    return padrao;
+    var numero = Number(valor);
+    if (Number.isNaN(numero)) {
+        return padrao;
+    }
+    return numero;
 }
 
 function obterPrioridadeEstado(estado) {
@@ -126,14 +130,13 @@ function resumirMaquina(id, hostname, so, linhas) {
     var piorEstado = "SAUDAVEL";
     var menorPrazo = null;
     var recursoPrincipal = null;
-    var atualizadoEm = null;
 
     linhas.forEach(function (linha) {
         var estado = linha.estado || "CALIBRANDO";
         var usoAtual = converterNumeroOuPadrao(linha.uso_atual, null);
         var limiteAlerta = converterNumeroOuPadrao(linha.limite_alerta, 80);
         var margemLimite = null;
-        if (usoAtual !== null && !Number.isNaN(usoAtual)) {
+        if (usoAtual !== null) {
             margemLimite = Number((limiteAlerta - usoAtual).toFixed(1));
         }
 
@@ -143,34 +146,33 @@ function resumirMaquina(id, hostname, so, linhas) {
             taxa_hora: converterNumeroOuPadrao(linha.taxa_hora, null),
             limite_alerta: limiteAlerta,
             margem_limite: margemLimite,
-            variacao_1h: null,
             minutos_restantes: converterNumeroOuPadrao(linha.minutos_restantes, null),
             estado: estado,
             diagnostico: linha.diagnostico || "Aguardando cálculo do worker preditivo"
         };
         recursos[linha.componente] = item;
 
-        if (linha.atualizado_em && (!atualizadoEm || new Date(linha.atualizado_em) > new Date(atualizadoEm))) {
-            atualizadoEm = linha.atualizado_em;
-        }
-
         if (obterPrioridadeEstado(estado) < obterPrioridadeEstado(piorEstado)) {
             piorEstado = estado;
             recursoPrincipal = item;
         } else if (estado === piorEstado) {
-            if (item.minutos_restantes !== null) {
-                if (!recursoPrincipal || recursoPrincipal.minutos_restantes === null || item.minutos_restantes < recursoPrincipal.minutos_restantes) {
+            if (!recursoPrincipal) {
+                recursoPrincipal = item;
+            } else if (item.minutos_restantes !== null) {
+                if (recursoPrincipal.minutos_restantes === null || item.minutos_restantes < recursoPrincipal.minutos_restantes) {
                     recursoPrincipal = item;
                 }
-            } else if (piorEstado === "SAUDAVEL" && item.margem_limite !== null) {
-                if (!recursoPrincipal || recursoPrincipal.margem_limite === null || item.margem_limite < recursoPrincipal.margem_limite) {
+            } else if (recursoPrincipal.minutos_restantes === null && item.margem_limite !== null) {
+                if (recursoPrincipal.margem_limite === null || item.margem_limite < recursoPrincipal.margem_limite) {
                     recursoPrincipal = item;
                 }
             }
         }
 
-        if (item.minutos_restantes !== null && (menorPrazo === null || item.minutos_restantes < menorPrazo)) {
-            menorPrazo = item.minutos_restantes;
+        if ((estado === "RISCO_ALTO" || estado === "ATENCAO") && item.minutos_restantes !== null) {
+            if (menorPrazo === null || item.minutos_restantes < menorPrazo) {
+                menorPrazo = item.minutos_restantes;
+            }
         }
     });
 
@@ -190,21 +192,12 @@ function resumirMaquina(id, hostname, so, linhas) {
         minutos_restantes: menorPrazo,
         componente_principal: componentePrincipal,
         diagnostico_principal: diagnosticoPrincipal,
-        atualizado_em: atualizadoEm,
         exposicao_24h: { minutos_em_risco: 0, alertas_24h: 0, pico_24h: null },
         recursos: recursos
     };
 }
 
-function gerarProjecao2h(recursos, ultimoMinuto) {
-    // Adiciona Z apenas para somar minutos em UTC sem deslocar o horário local vindo do MySQL.
-    var base;
-    if (ultimoMinuto) {
-        base = new Date(String(ultimoMinuto).replace(" ", "T").replace(/Z$/, "") + "Z");
-    } else {
-        base = new Date();
-    }
-
+function gerarProjecao2h(recursos, ultimoMinutoPorComponente) {
     var componentes = ["CPU", "Memória", "Disco"];
     var projecoes = { CPU: [], "Memória": [], Disco: [] };
 
@@ -213,6 +206,22 @@ function gerarProjecao2h(recursos, ultimoMinuto) {
         var nome = componentes[i];
         var recurso = recursos[nome];
         if (!recurso || recurso.uso_atual === null || recurso.taxa_hora === null || recurso.estado === "CALIBRANDO" || recurso.estado === "SEM_SINAL") {
+            continue;
+        }
+
+        var ultimoMinuto = null;
+        if (typeof ultimoMinutoPorComponente === "string") {
+            ultimoMinuto = ultimoMinutoPorComponente;
+        } else if (ultimoMinutoPorComponente) {
+            ultimoMinuto = ultimoMinutoPorComponente[nome];
+        }
+        if (!ultimoMinuto) {
+            continue;
+        }
+
+        // Adiciona Z apenas para somar minutos em UTC sem deslocar o horário local vindo do MySQL.
+        var base = new Date(String(ultimoMinuto).replace(" ", "T").replace(/Z$/, "") + "Z");
+        if (Number.isNaN(base.getTime())) {
             continue;
         }
 
@@ -239,25 +248,15 @@ function gerarProjecao2h(recursos, ultimoMinuto) {
 function obterMenorMargem(maquina) {
     var recursos = maquina && maquina.recursos;
     if (!recursos) {
-        return null;
+        return Number.MAX_SAFE_INTEGER;
     }
     var componentes = ["Memória", "CPU", "Disco"];
-    var menor = null;
+    var menor = Number.MAX_SAFE_INTEGER;
     for (var i = 0; i < componentes.length; i++) {
         var recurso = recursos[componentes[i]];
-        if (!recurso) {
-            continue;
-        }
-        var margem = recurso.margem_limite;
-        if (margem === null || margem === undefined) {
-            if (recurso.uso_atual !== null && recurso.uso_atual !== undefined) {
-                var limite = converterNumeroOuPadrao(recurso.limite_alerta, 80);
-                margem = Number((limite - Number(recurso.uso_atual)).toFixed(1));
-            }
-        }
-        if (margem !== null && margem !== undefined && !Number.isNaN(Number(margem))) {
-            var valorMargem = Number(margem);
-            if (menor === null || valorMargem < menor) {
+        if (recurso && recurso.margem_limite !== null && recurso.margem_limite !== undefined) {
+            var valorMargem = Number(recurso.margem_limite);
+            if (!Number.isNaN(valorMargem) && valorMargem < menor) {
                 menor = valorMargem;
             }
         }
@@ -291,7 +290,7 @@ function obterMaiorUso(maquina) {
 }
 
 function obterMinutosExposicao(maquina) {
-    if (maquina && maquina.exposicao_24h && maquina.exposicao_24h.minutos_em_risco !== undefined && maquina.exposicao_24h.minutos_em_risco !== null) {
+    if (maquina && maquina.exposicao_24h && maquina.exposicao_24h.minutos_em_risco) {
         return Number(maquina.exposicao_24h.minutos_em_risco) || 0;
     }
     return 0;
@@ -315,7 +314,10 @@ function obterGrupoRanking(maquina) {
     if (estado === "SEM_SINAL") {
         return 4;
     }
-    return 5;
+    if (estado === "SAUDAVEL") {
+        return 5;
+    }
+    return 6;
 }
 
 function compararMaquinasNoRanking(maquinaA, maquinaB) {
@@ -326,92 +328,32 @@ function compararMaquinasNoRanking(maquinaA, maquinaB) {
     }
 
     if (grupoA === 0 || grupoA === 1) {
-        var prazoA = Number(maquinaA.minutos_restantes);
-        var prazoB = Number(maquinaB.minutos_restantes);
-        if (prazoA !== prazoB) {
-            return prazoA - prazoB;
+        var prazoDiff = Number(maquinaA.minutos_restantes) - Number(maquinaB.minutos_restantes);
+        if (prazoDiff !== 0) {
+            return prazoDiff;
         }
     } else if (grupoA === 2 || grupoA === 3) {
-        var usoA = obterMaiorUso(maquinaA);
-        var usoB = obterMaiorUso(maquinaB);
-        if (usoA !== usoB) {
-            return usoB - usoA;
+        var usoDiff = obterMaiorUso(maquinaB) - obterMaiorUso(maquinaA);
+        if (usoDiff !== 0) {
+            return usoDiff;
         }
-        var expA = obterMinutosExposicao(maquinaA);
-        var expB = obterMinutosExposicao(maquinaB);
-        if (expA !== expB) {
-            return expB - expA;
+        var expDiff = obterMinutosExposicao(maquinaB) - obterMinutosExposicao(maquinaA);
+        if (expDiff !== 0) {
+            return expDiff;
         }
     } else if (grupoA === 4) {
-        var expSemA = obterMinutosExposicao(maquinaA);
-        var expSemB = obterMinutosExposicao(maquinaB);
-        if (expSemA !== expSemB) {
-            return expSemB - expSemA;
+        var expSemDiff = obterMinutosExposicao(maquinaB) - obterMinutosExposicao(maquinaA);
+        if (expSemDiff !== 0) {
+            return expSemDiff;
         }
-    } else {
-        var margemA = obterMenorMargem(maquinaA);
-        var margemB = obterMenorMargem(maquinaB);
-        var ordemMargemA = Number.MAX_SAFE_INTEGER;
-        if (margemA !== null) {
-            ordemMargemA = margemA;
-        }
-        var ordemMargemB = Number.MAX_SAFE_INTEGER;
-        if (margemB !== null) {
-            ordemMargemB = margemB;
-        }
-        if (ordemMargemA !== ordemMargemB) {
-            return ordemMargemA - ordemMargemB;
-        }
-        var estadoA = obterPrioridadeEstado(maquinaA.estado);
-        var estadoB = obterPrioridadeEstado(maquinaB.estado);
-        if (estadoA !== estadoB) {
-            return estadoA - estadoB;
+    } else if (grupoA === 5) {
+        var margemDiff = obterMenorMargem(maquinaA) - obterMenorMargem(maquinaB);
+        if (margemDiff !== 0) {
+            return margemDiff;
         }
     }
 
     return String(maquinaA.hostname || "").localeCompare(String(maquinaB.hostname || ""));
-}
-
-function calcularKpisDaFrota(ranking) {
-    var kpis = {
-        monitorados: ranking.length,
-        riscoAlto: 0,
-        atencao: 0,
-        saudavel: 0,
-        calibrando: 0,
-        semSinal: 0,
-        problemasCronicos: 0,
-        minutosExposicaoTotal: 0,
-        margemCurta: 0,
-        percentualSemSinal: 0
-    };
-    for (var i = 0; i < ranking.length; i++) {
-        var maquina = ranking[i];
-        var estado = maquina.estado;
-        if (estado === "RISCO_ALTO") {
-            kpis.riscoAlto += 1;
-        } else if (estado === "ATENCAO") {
-            kpis.atencao += 1;
-        } else if (estado === "CALIBRANDO") {
-            kpis.calibrando += 1;
-        } else if (estado === "SEM_SINAL") {
-            kpis.semSinal += 1;
-        } else if (estado === "SAUDAVEL") {
-            kpis.saudavel += 1;
-            var menorMargem = obterMenorMargem(maquina);
-            if (menorMargem !== null && menorMargem <= 10) {
-                kpis.margemCurta += 1;
-            }
-        }
-
-        var minutosExposicao = obterMinutosExposicao(maquina);
-        kpis.minutosExposicaoTotal += minutosExposicao;
-        if (minutosExposicao >= 15) {
-            kpis.problemasCronicos += 1;
-        }
-    }
-    kpis.percentualSemSinal = Math.round((kpis.semSinal / Math.max(1, kpis.monitorados)) * 1000) / 10;
-    return kpis;
 }
 
 function formatarTaxaParaSlack(taxaHora) {
@@ -455,26 +397,27 @@ function montarMensagemSlack(resumo) {
         + linhasDetalhes.join("\n");
 }
 
-function montarExposicao24h(linhas) {
-    if (!linhas || !linhas.length) {
+function montarExposicao24h(entrada) {
+    var registro = entrada;
+    if (Array.isArray(entrada)) {
+        registro = entrada[0];
+    }
+    if (!registro) {
         return { minutos_em_risco: 0, alertas_24h: 0, pico_24h: null };
     }
-    var registro = linhas[0] || {};
     var minutos = Math.round(converterNumeroOuPadrao(registro.minutos_em_risco, 0));
     var alertas = Math.round(converterNumeroOuPadrao(registro.alertas_24h, 0));
-    if (Number.isNaN(minutos) || minutos < 0) {
+    if (minutos < 0) {
         minutos = 0;
     }
-    if (Number.isNaN(alertas) || alertas < 0) {
+    if (alertas < 0) {
         alertas = 0;
     }
 
     var pico = null;
-    if (registro.pico_24h !== null && registro.pico_24h !== undefined && registro.pico_24h !== "") {
-        var picoNumero = Number(registro.pico_24h);
-        if (!Number.isNaN(picoNumero) && picoNumero >= 0) {
-            pico = Number(picoNumero.toFixed(1));
-        }
+    var picoNumero = converterNumeroOuPadrao(registro.pico_24h, null);
+    if (picoNumero !== null && picoNumero >= 0) {
+        pico = Number(picoNumero.toFixed(1));
     }
 
     return {
@@ -484,43 +427,20 @@ function montarExposicao24h(linhas) {
     };
 }
 
-function enriquecerFrota(ranking, exposicoesLinhas, variacoesLinhas) {
+function enriquecerFrota(ranking, exposicoesLinhas) {
     var mapaExposicao = {};
     var linhasExpo = exposicoesLinhas || [];
     for (var i = 0; i < linhasExpo.length; i++) {
         var rowExpo = linhasExpo[i];
-        mapaExposicao[Number(rowExpo.maquina_id)] = montarExposicao24h([rowExpo]);
+        mapaExposicao[Number(rowExpo.maquina_id)] = montarExposicao24h(rowExpo);
     }
 
-    var mapaVariacao = {};
-    var linhasVar = variacoesLinhas || [];
-    for (var j = 0; j < linhasVar.length; j++) {
-        var rowVar = linhasVar[j];
-        if (rowVar.variacao_1h !== null && rowVar.variacao_1h !== undefined && !Number.isNaN(Number(rowVar.variacao_1h))) {
-            mapaVariacao[Number(rowVar.maquina_id) + "|" + rowVar.componente] = Number(Number(rowVar.variacao_1h).toFixed(1));
-        }
-    }
-
-    var componentes = ["Memória", "CPU", "Disco"];
     for (var k = 0; k < ranking.length; k++) {
         var maquina = ranking[k];
         if (mapaExposicao[Number(maquina.id)]) {
             maquina.exposicao_24h = mapaExposicao[Number(maquina.id)];
         } else {
-            maquina.exposicao_24h = montarExposicao24h([]);
-        }
-        for (var c = 0; c < componentes.length; c++) {
-            var nomeComp = componentes[c];
-            var recurso = maquina.recursos && maquina.recursos[nomeComp];
-            if (!recurso) {
-                continue;
-            }
-            var chave = Number(maquina.id) + "|" + nomeComp;
-            if (mapaVariacao[chave] !== undefined) {
-                recurso.variacao_1h = mapaVariacao[chave];
-            } else {
-                recurso.variacao_1h = null;
-            }
+            maquina.exposicao_24h = montarExposicao24h(null);
         }
     }
     return ranking;
@@ -535,12 +455,10 @@ function preditiva(req, res) {
 
     Promise.all([
         monitoramentoModel.previsoesPorEmpresa(empresaId),
-        monitoramentoModel.exposicaoRisco24hEmpresa(empresaId),
-        monitoramentoModel.variacao1hEmpresa(empresaId)
+        monitoramentoModel.exposicaoRisco24hEmpresa(empresaId)
     ]).then(function (lote) {
         var linhas = lote[0];
         var exposicoesLinhas = lote[1];
-        var variacoesLinhas = lote[2];
 
         var agrupado = {};
         linhas.forEach(function (linha) {
@@ -553,14 +471,12 @@ function preditiva(req, res) {
         var ranking = Object.values(agrupado).map(function (grupo) {
             return resumirMaquina(grupo.id, grupo.hostname, grupo.so, grupo.linhas);
         });
-        enriquecerFrota(ranking, exposicoesLinhas, variacoesLinhas);
+        enriquecerFrota(ranking, exposicoesLinhas);
         ranking.sort(compararMaquinasNoRanking);
 
-        var kpis = calcularKpisDaFrota(ranking);
         var selecionada = (maquinaId && ranking.find(function (maquina) { return Number(maquina.id) === maquinaId; })) || ranking[0] || null;
         if (!selecionada) {
             return res.json({
-                kpis: kpis,
                 ranking: [],
                 selecionada: null,
                 series: { CPU: [], "Memória": [], Disco: [] },
@@ -570,19 +486,18 @@ function preditiva(req, res) {
 
         return monitoramentoModel.serieMinutoPorMaquina(empresaId, selecionada.id, 3).then(function (pontos) {
             var series = { CPU: [], "Memória": [], Disco: [] };
-            var ultimoMinuto = null;
+            var ultimoMinutoPorComponente = { CPU: null, "Memória": null, Disco: null };
             pontos.forEach(function (ponto) {
                 if (series[ponto.componente]) {
                     series[ponto.componente].push({ minuto: ponto.minuto, valor: Number(ponto.valor) });
-                    ultimoMinuto = ponto.minuto;
+                    ultimoMinutoPorComponente[ponto.componente] = ponto.minuto;
                 }
             });
             res.json({
-                kpis: kpis,
                 ranking: ranking,
                 selecionada: selecionada,
                 series: series,
-                projecoes: gerarProjecao2h(selecionada.recursos, ultimoMinuto)
+                projecoes: gerarProjecao2h(selecionada.recursos, ultimoMinutoPorComponente)
             });
         });
     }).catch(function (erro) {
@@ -645,4 +560,4 @@ function acionarSlackPreditiva(req, res) {
     });
 }
 
-module.exports = { dashboard, visaoGeral, analiseCpu, preditiva, acionarSlackPreditiva, gerarProjecao2h, montarExposicao24h, resumirMaquina, compararMaquinasNoRanking, calcularKpisDaFrota, enriquecerFrota };
+module.exports = { dashboard, visaoGeral, analiseCpu, preditiva, acionarSlackPreditiva, gerarProjecao2h, montarExposicao24h, resumirMaquina, compararMaquinasNoRanking, enriquecerFrota };

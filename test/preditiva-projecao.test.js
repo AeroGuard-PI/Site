@@ -5,7 +5,6 @@ const {
     montarExposicao24h,
     resumirMaquina,
     compararMaquinasNoRanking,
-    calcularKpisDaFrota,
     enriquecerFrota
 } = require("../src/controllers/monitoramentoController");
 
@@ -90,7 +89,25 @@ test("resumirMaquina calcula margem_limite e destaca recurso mais proximo do lim
     assert.equal(resumo.recursos.CPU.margem_limite, 38.1);
 });
 
-test("enriquecerFrota distribui exposicao_24h e variacao_1h para todos os servidores", () => {
+test("gerarProjecao2h usa ultimo minuto proprio de cada componente e ignora data invalida", () => {
+    const recursos = {
+        "Memória": { uso_atual: 60, taxa_hora: 6, estado: "ATENCAO" },
+        CPU: { uso_atual: 30, taxa_hora: 2, estado: "SAUDAVEL" },
+        Disco: { uso_atual: 40, taxa_hora: 1, estado: "SAUDAVEL" }
+    };
+
+    const projecoes = gerarProjecao2h(recursos, {
+        "Memória": "2026-11-27 14:00:00",
+        CPU: "2026-11-27 14:30:00",
+        Disco: "data-invalida"
+    });
+
+    assert.equal(projecoes["Memória"][0].minuto, "2026-11-27 14:00:00");
+    assert.equal(projecoes.CPU[0].minuto, "2026-11-27 14:30:00");
+    assert.equal(projecoes.Disco.length, 0);
+});
+
+test("enriquecerFrota distribui exposicao_24h para todos os servidores", () => {
     const m1 = resumirMaquina(5, "SRV-GATEWAY-02", "Linux", [
         { componente: "CPU", uso_atual: 86.6, taxa_hora: 0.03, limite_alerta: 80, minutos_restantes: 0, estado: "RISCO_ALTO", diagnostico: "Limiar atingido" }
     ]);
@@ -100,14 +117,22 @@ test("enriquecerFrota distribui exposicao_24h e variacao_1h para todos os servid
 
     enriquecerFrota(
         [m1, m2],
-        [{ maquina_id: 5, minutos_em_risco: 341, alertas_24h: 12, pico_24h: 87.7 }],
-        [{ maquina_id: 6, componente: "Memória", variacao_1h: 10.4 }]
+        [{ maquina_id: 5, minutos_em_risco: 341, alertas_24h: 12, pico_24h: 87.7 }]
     );
 
     assert.deepEqual(m1.exposicao_24h, { minutos_em_risco: 341, alertas_24h: 12, pico_24h: 87.7 });
     assert.deepEqual(m2.exposicao_24h, { minutos_em_risco: 0, alertas_24h: 0, pico_24h: null });
-    assert.equal(m2.recursos["Memória"].variacao_1h, 10.4);
-    assert.equal(m1.recursos.CPU.variacao_1h, null);
+});
+
+test("resumirMaquina ignora prazo de componente saudavel e desempata dois RISCO_ALTO pela menor margem", () => {
+    const resumo = resumirMaquina(9, "SRV-PLATO-09", "Linux", [
+        { componente: "Memória", uso_atual: 81.0, taxa_hora: 0, limite_alerta: 80, minutos_restantes: null, estado: "RISCO_ALTO", diagnostico: "Acima do limite" },
+        { componente: "CPU", uso_atual: 98.0, taxa_hora: 0, limite_alerta: 80, minutos_restantes: null, estado: "RISCO_ALTO", diagnostico: "Uso extremo" },
+        { componente: "Disco", uso_atual: 50.0, taxa_hora: 1.5, limite_alerta: 80, minutos_restantes: 1200, estado: "SAUDAVEL", diagnostico: "Estável" }
+    ]);
+
+    assert.equal(resumo.componente_principal, "CPU");
+    assert.equal(resumo.minutos_restantes, null);
 });
 
 test("compararMaquinasNoRanking prioriza rampa iminente antes de estourado e margem curta antes de folga ampla", () => {
@@ -136,21 +161,11 @@ test("compararMaquinasNoRanking prioriza rampa iminente antes de estourado e mar
     );
 });
 
-test("calcularKpisDaFrota calcula problemasCronicos, minutosExposicaoTotal, margemCurta e percentualSemSinal", () => {
-    const ranking = [
-        { estado: "RISCO_ALTO", exposicao_24h: { minutos_em_risco: 341 }, recursos: { CPU: { margem_limite: -6.6 } } },
-        { estado: "SAUDAVEL", exposicao_24h: { minutos_em_risco: 0 }, recursos: { "Memória": { margem_limite: 3.8 } } },
-        { estado: "SAUDAVEL", exposicao_24h: { minutos_em_risco: 0 }, recursos: { "Memória": { margem_limite: 37.5 } } },
-        { estado: "SEM_SINAL", exposicao_24h: { minutos_em_risco: 20 }, recursos: {} }
-    ];
+test("compararMaquinasNoRanking mantem SAUDAVEL antes de CALIBRANDO mesmo com margem menor em calibracao", () => {
+    const saudavel = { id: 1, hostname: "SRV-OK", estado: "SAUDAVEL", minutos_restantes: null, exposicao_24h: { minutos_em_risco: 0 }, recursos: { CPU: { margem_limite: 30 } } };
+    const calibrando = { id: 2, hostname: "SRV-CAL", estado: "CALIBRANDO", minutos_restantes: null, exposicao_24h: { minutos_em_risco: 0 }, recursos: { CPU: { margem_limite: 2 } } };
 
-    const kpis = calcularKpisDaFrota(ranking);
-    assert.equal(kpis.monitorados, 4);
-    assert.equal(kpis.riscoAlto, 1);
-    assert.equal(kpis.saudavel, 2);
-    assert.equal(kpis.semSinal, 1);
-    assert.equal(kpis.problemasCronicos, 2);
-    assert.equal(kpis.minutosExposicaoTotal, 361);
-    assert.equal(kpis.margemCurta, 1);
-    assert.equal(kpis.percentualSemSinal, 25);
+    const ordenado = [calibrando, saudavel].sort(compararMaquinasNoRanking);
+    assert.equal(ordenado[0].hostname, "SRV-OK");
+    assert.equal(ordenado[1].hostname, "SRV-CAL");
 });
