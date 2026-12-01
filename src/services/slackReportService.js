@@ -1,8 +1,8 @@
+const empresaModel = require('../models/empresaModel');
 const ativos = new Set();
 const TIMEOUT_MS = 15000;
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const CHANNEL_ID = /^[CG][A-Z0-9]{8,}$/;
-const CHANNEL_NAME = /^#[a-z0-9_-]{1,80}$/;
 
 function falha(code, status, message, retryAfter) {
     return Object.assign(new Error(message), { code, status, retryAfter, slackReportError: true });
@@ -11,23 +11,16 @@ const indisponivel = () => falha('SLACK_NOT_CONFIGURED', 503, 'Envio pelo Slack 
 const naoAutorizado = () => falha('SLACK_CHANNEL_DENIED', 403, 'Canal Slack não autorizado para esta empresa.');
 const incerto = () => falha('SLACK_DELIVERY_UNKNOWN', 502, 'Não foi possível confirmar o envio. Confira o canal Slack antes de tentar novamente.');
 
-// O mapa privado autoriza relatórios independentemente das preferências de alertas.
-function resolverDestino(empresaId, env = process.env) {
-    if (!env.SLACK_BOT_TOKEN?.trim() || !env.SLACK_CHANNELS_JSON) throw indisponivel();
-    let mapa;
-    try { mapa = JSON.parse(env.SLACK_CHANNELS_JSON); } catch (_) { throw indisponivel(); }
-    if (!mapa || typeof mapa !== 'object' || Array.isArray(mapa)) throw indisponivel();
-    const ids = new Set();
-    for (const [empresa, destino] of Object.entries(mapa)) {
-        if (!/^[1-9]\d*$/.test(empresa) || !destino || typeof destino !== 'object' ||
-            typeof destino.channelId !== 'string' || !CHANNEL_ID.test(destino.channelId) ||
-            (destino.channelName !== undefined && (typeof destino.channelName !== 'string' || !CHANNEL_NAME.test(destino.channelName))) ||
-            ids.has(destino.channelId)) throw indisponivel();
-        ids.add(destino.channelId);
-    }
-    const destino = Object.hasOwn(mapa, String(empresaId)) ? mapa[String(empresaId)] : null;
-    if (!destino) throw naoAutorizado();
-    return destino.channelId;
+async function resolverDestino(empresaId) {
+    if (!process.env.SLACK_BOT_TOKEN?.trim()) throw indisponivel();
+    if (!/^[1-9]\d*$/.test(String(empresaId))) throw naoAutorizado();
+    let configuracao;
+    try { [configuracao] = await empresaModel.buscarCanalRelatorios(empresaId); }
+    catch (_) { throw indisponivel(); }
+    const canal = configuracao?.canal_relatorios;
+    if (!canal) throw naoAutorizado();
+    if (typeof canal !== 'string' || !CHANNEL_ID.test(canal)) throw indisponivel();
+    return canal;
 }
 
 function erroSlack(code) {
@@ -102,7 +95,7 @@ async function enviar(args, { fetchImpl = globalThis.fetch, timeoutMs = TIMEOUT_
     if (!token) throw indisponivel();
     if (typeof args.canal !== 'string' || !CHANNEL_ID.test(args.canal)) throw naoAutorizado();
     // Defesa em profundidade para futuros adaptadores que reutilizem o serviço.
-    if (resolverDestino(args.empresaId) !== args.canal) throw naoAutorizado();
+    if (await resolverDestino(args.empresaId) !== args.canal) throw naoAutorizado();
     if (!Buffer.isBuffer(args.pdf) || !args.pdf.length || args.pdf.length > MAX_PDF_BYTES) {
         throw falha('SLACK_INVALID_PDF', 422, 'PDF inválido ou superior ao limite de 10 MB para envio.');
     }

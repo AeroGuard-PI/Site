@@ -26,7 +26,7 @@ async function gerarCpu(req, res, enviarSlack) {
         if (!emissor) return res.status(403).json({ mensagem: 'Emissor não autorizado.' });
         let canal;
         if (enviarSlack) {
-            canal = slack.resolverDestino(empresaId);
+            canal = await slack.resolverDestino(empresaId);
         }
         const [serie, anterior, limites] = await Promise.all([
             monitoramento.serieCpu(empresaId, maquina.id, filtros.inicio, filtros.fim),
