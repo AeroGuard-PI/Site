@@ -7,6 +7,8 @@ var PORTA_APP = Number(process.env.APP_PORT || 3333);
 var HOST_APP = process.env.APP_HOST || "0.0.0.0";
 
 var app = express();
+if (!process.env.SESSION_SECRET) throw new Error("SESSION_SECRET deve ser configurado antes de iniciar o servidor.");
+if (process.env.TRUST_PROXY === "1") app.set("trust proxy", 1);
 
 var indexRouter = require("./src/routes/index");
 var usuarioRouter = require("./src/routes/usuarios");
@@ -19,6 +21,7 @@ var maquinasRouter = require("./src/routes/maquinas");
 var monitoramentoRouter = require("./src/routes/monitoramento");
 var memoriaRouter = require("./src/routes/memoria");
 var discretizacaoRouter = require("./src/routes/discretizacao");
+var relatoriosRouter = require("./src/routes/relatorios");
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -42,6 +45,7 @@ app.use("/maquinas", maquinasRouter);
 app.use("/monitoramento", monitoramentoRouter);
 app.use("/memoria", memoriaRouter);
 app.use("/discretizacao", discretizacaoRouter);
+app.use("/relatorios", relatoriosRouter);
 
 app.get("/saude", function (req, res) {
     require("./src/database/config").executar("SELECT 1").then(function () {

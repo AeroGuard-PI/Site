@@ -11,6 +11,7 @@ router.post("/cadastrar", function (req, res) {
 router.post("/autenticar", function (req, res) {
     usuarioController.autenticar(req, res);
 });
+router.post("/logout", usuarioController.logout);
 
 router.get("/listar/:empresaId", function (req, res) {
     usuarioController.listarPorEmpresa(req, res);
