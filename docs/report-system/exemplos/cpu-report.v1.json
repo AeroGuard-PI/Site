@@ -1,0 +1,353 @@
+{
+  "contractVersion": "1.0",
+  "report": {
+    "type": "cpu-analysis",
+    "title": "Análise de CPU",
+    "subtitle": "Dados simulados para validação do renderizador"
+  },
+  "company": {
+    "id": 1,
+    "name": "Empresa Exemplo (dados simulados)"
+  },
+  "issuedBy": {
+    "id": 8,
+    "name": "Ana Silva"
+  },
+  "issuedAt": "2026-11-30T12:00:00-03:00",
+  "scope": {
+    "machines": [
+      {
+        "id": 42,
+        "hostname": "srv-app-01"
+      }
+    ],
+    "filters": [
+      {
+        "key": "period",
+        "label": "Período",
+        "value": "6h"
+      },
+      {
+        "key": "machine_id",
+        "label": "Máquina",
+        "value": 42
+      },
+      {
+        "key": "reference_at",
+        "label": "Referência",
+        "value": "2026-11-30T12:00:00-03:00"
+      },
+      {
+        "key": "simulated",
+        "label": "Dados simulados",
+        "value": true
+      }
+    ]
+  },
+  "period": {
+    "start": "2026-11-30T06:00:00-03:00",
+    "end": "2026-11-30T12:00:00-03:00"
+  },
+  "dataCoverage": {
+    "captureCount": 4320,
+    "expectedCaptureCount": 4320,
+    "ratio": 1,
+    "gaps": 0
+  },
+  "executiveSummary": "Dados simulados: dois episódios de atenção sustentada, com pico crítico isolado; encerramento em 71.2%.",
+  "indicators": [
+    {
+      "key": "cpu.current",
+      "label": "Utilização atual",
+      "value": 71.2,
+      "unit": "%",
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "key": "cpu.median",
+      "label": "Mediana do período",
+      "value": 71.2,
+      "unit": "%",
+      "minimum": 42,
+      "maximum": 95.8
+    },
+    {
+      "key": "cpu.peak",
+      "label": "Pico máximo",
+      "value": 95.8,
+      "unit": "%",
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "key": "cpu.sustained",
+      "label": "Maior carga sustentada",
+      "value": 84.7,
+      "unit": "%",
+      "minimum": 80.1,
+      "maximum": 95.8
+    },
+    {
+      "key": "cpu.attention_duration",
+      "label": "Tempo em atenção",
+      "value": 480000,
+      "unit": "ms",
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "key": "cpu.critical_duration",
+      "label": "Tempo em criticidade",
+      "value": 120000,
+      "unit": "ms",
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "key": "cpu.episodes",
+      "label": "Episódios de sobrecarga",
+      "value": 2,
+      "unit": "episódios",
+      "minimum": null,
+      "maximum": null
+    },
+    {
+      "key": "cpu.longest_episode",
+      "label": "Maior duração",
+      "value": 360000,
+      "unit": "ms",
+      "minimum": null,
+      "maximum": null
+    }
+  ],
+  "diagnostics": [
+    {
+      "classification": "Padrão de comportamento",
+      "severity": "warning",
+      "text": "Sobrecarga sustentada em atenção, com pico crítico isolado."
+    },
+    {
+      "classification": "Maior carga sustentada",
+      "severity": "info",
+      "text": "Mediana de 84.7% em janela válida de cinco minutos."
+    }
+  ],
+  "recommendations": [
+    {
+      "classification": "Capacidade",
+      "severity": "warning",
+      "text": "Investigar a carga nos horários recorrentes e revisar capacidade se o padrão persistir."
+    },
+    {
+      "classification": "Acompanhamento",
+      "severity": "info",
+      "text": "Acompanhar novos episódios antes de redimensionar pelo pico isolado."
+    }
+  ],
+  "charts": [
+    {
+      "id": "cpu-history",
+      "title": "Histórico de utilização",
+      "kind": "line",
+      "labels": [
+        "2026-11-30T06:00:00-03:00",
+        "2026-11-30T07:00:00-03:00",
+        "2026-11-30T08:00:00-03:00",
+        "2026-11-30T09:00:00-03:00",
+        "2026-11-30T10:00:00-03:00",
+        "2026-11-30T11:00:00-03:00",
+        "2026-11-30T12:00:00-03:00"
+      ],
+      "series": [
+        {
+          "id": "utilization",
+          "label": "Utilização",
+          "unit": "%",
+          "values": [
+            42,
+            56,
+            71.2,
+            84.7,
+            95.8,
+            80.1,
+            71.2
+          ]
+        },
+        {
+          "id": "attention",
+          "label": "Limite de atenção",
+          "unit": "%",
+          "values": [
+            80,
+            80,
+            80,
+            80,
+            80,
+            80,
+            80
+          ]
+        },
+        {
+          "id": "critical",
+          "label": "Limite crítico",
+          "unit": "%",
+          "values": [
+            90,
+            90,
+            90,
+            90,
+            90,
+            90,
+            90
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cpu-distribution",
+      "title": "Distribuição do tempo",
+      "kind": "bar",
+      "labels": [
+        "Baixa",
+        "Moderada",
+        "Intermediária",
+        "Elevada",
+        "Atenção",
+        "Criticidade"
+      ],
+      "series": [
+        {
+          "id": "observed_time",
+          "label": "Tempo observado",
+          "unit": "%",
+          "values": [
+            5,
+            12,
+            25,
+            55.222222,
+            2.222222,
+            0.555556
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cpu-overload-share",
+      "title": "Sobrecarga por criticidade",
+      "kind": "circular",
+      "unit": "ms",
+      "segments": [
+        {
+          "id": "attention",
+          "label": "Atenção",
+          "value": 480000
+        },
+        {
+          "id": "critical",
+          "label": "Criticidade",
+          "value": 120000
+        }
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "id": "cpu-thresholds",
+      "title": "Limites configurados",
+      "columns": [
+        {
+          "key": "level",
+          "label": "Nível",
+          "value": null
+        },
+        {
+          "key": "limit",
+          "label": "Limite",
+          "value": null
+        }
+      ],
+      "rows": [
+        [
+          "Atenção",
+          80
+        ],
+        [
+          "Crítico",
+          90
+        ]
+      ]
+    }
+  ],
+  "history": [
+    {
+      "id": "episode-1",
+      "start": "2026-11-30T08:10:00-03:00",
+      "end": "2026-11-30T08:16:00-03:00",
+      "classification": "Atenção sustentada com pico crítico isolado",
+      "archived": false,
+      "values": [
+        {
+          "key": "peak",
+          "label": "Pico",
+          "value": 95.8
+        },
+        {
+          "key": "duration_ms",
+          "label": "Duração",
+          "value": 360000
+        },
+        {
+          "key": "attention_ms",
+          "label": "Atenção",
+          "value": 240000
+        },
+        {
+          "key": "critical_ms",
+          "label": "Criticidade",
+          "value": 120000
+        }
+      ]
+    },
+    {
+      "id": "episode-2",
+      "start": "2026-11-30T10:20:00-03:00",
+      "end": "2026-11-30T10:24:00-03:00",
+      "classification": "Atenção sustentada",
+      "archived": null,
+      "values": [
+        {
+          "key": "peak",
+          "label": "Pico",
+          "value": 84.7
+        },
+        {
+          "key": "duration_ms",
+          "label": "Duração",
+          "value": 240000
+        },
+        {
+          "key": "attention_ms",
+          "label": "Atenção",
+          "value": 240000
+        },
+        {
+          "key": "critical_ms",
+          "label": "Criticidade",
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Dados simulados; não representam telemetria real.",
+    "O histórico temporal foi resumido em pontos horários."
+  ],
+  "extensions": {
+    "aeroguard.cpu": {
+      "alertThreshold": 80,
+      "criticalThreshold": 90,
+      "simulated": true
+    }
+  }
+}

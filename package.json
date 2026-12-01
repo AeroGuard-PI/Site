@@ -8,7 +8,8 @@
     "dev": "nodemon --exec node app.js",
     "build:css": "node scripts/build-css.js",
     "build": "npm run build:css",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "report:demo": "node scripts/generate-report-demo.js"
   },
   "author": "Feito pelos desenvolvedores @ São Paulo Tech School / Bandtec Digital School",
   "license": "MIT",
@@ -18,7 +19,8 @@
     "express": "^4.17.1",
     "mysql2": "^3.9.4",
     "nodemon": "^2.0.7",
-    "path": "^0.12.7"
+    "path": "^0.12.7",
+    "pdfmake": "^0.3.15"
   },
   "devDependencies": {
     "esbuild": "^0.25.12"
