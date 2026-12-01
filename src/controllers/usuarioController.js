@@ -1,5 +1,6 @@
 var usuarioModel = require("../models/usuarioModel");
 var cargoModel = require("../models/cargoModel");
+var autorizacao = require("../middlewares/autorizacao");
 
 function autenticar(req, res) {
     var email = req.body.emailServer;
@@ -13,6 +14,7 @@ function autenticar(req, res) {
         usuarioModel.autenticar(email, senha)
             .then(function (resultadoAutenticar) {
                 if (resultadoAutenticar.length == 1) {
+                    autorizacao.iniciar(res, resultadoAutenticar[0], req);
                     res.json({
                         id: resultadoAutenticar[0].id,
                         email: resultadoAutenticar[0].email,
@@ -36,6 +38,8 @@ function autenticar(req, res) {
             });
     }
 }
+
+function logout(req,res){ autorizacao.encerrar(res,req); res.status(204).end(); }
 
 function instalar(req, res) {
     var email = req.body.emailServer;
@@ -213,6 +217,7 @@ function deletar(req, res) {
 }
 
 module.exports = {
+    logout,
     autenticar,
     instalar,
     cadastrar,

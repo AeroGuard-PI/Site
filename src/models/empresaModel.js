@@ -31,6 +31,12 @@ function buscarConfigSlack(empresaId) {
   return database.executar(instrucaoSql, [empresaId]);
 }
 
+function buscarCanalRelatorios(empresaId) {
+  var instrucaoSql =
+    "SELECT canal_relatorios FROM configuracao_slack WHERE empresa_id = ? LIMIT 1";
+  return database.executar(instrucaoSql, [empresaId]);
+}
+
 function salvarConfigSlack(empresaId, ativo, canal, modo, nivelMinimo, cooldownMin) {
   var instrucaoSql = `
     INSERT INTO configuracao_slack (empresa_id, ativo, canal, modo, nivel_minimo, cooldown_min)
@@ -52,5 +58,6 @@ module.exports = {
   cadastrar,
   listar,
   buscarConfigSlack,
+  buscarCanalRelatorios,
   salvarConfigSlack,
 };

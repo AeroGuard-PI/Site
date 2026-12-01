@@ -31,6 +31,8 @@ Regras:
 
 O Design System original do AeroGuard deve ser tratado como referência obrigatória para qualquer alteração visual.
 
+O Report System documentado em `REPORT_SYSTEM.md` deve ser consultado antes de implementar ou modificar qualquer exportação de relatório, PDF, adaptador de dados de relatório ou envio de relatório pelo Slack.
+
 Antes de implementar ou modificar interfaces:
 1. Consulte `DESIGN_SYSTEM.md` e os documentos específicos em `docs/design-system/` relacionados à tarefa.
 2. Consulte os arquivos CSS e HTML existentes.
@@ -63,11 +65,13 @@ Nenhum agente pode criar uma identidade visual nova para uma página operacional
 
 ### Navegação
 
-O projeto possui duas páginas principais:
-- Visão Geral.
+As páginas operacionais ativas são:
+- Visão Geral (`dashboard.html`).
 - Máquinas.
+- Análise de CPU.
+- Usuários (para administradores).
 
-A navegação compartilhada deve manter a mesma estrutura, aparência, dimensões, ícones e comportamento nas duas páginas.
+A navegação compartilhada deve manter a mesma estrutura, aparência, dimensões, ícones e comportamento nessas páginas.
 
 Evitar implementações duplicadas ou visualmente divergentes de elementos compartilhados.
 

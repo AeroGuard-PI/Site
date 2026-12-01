@@ -140,6 +140,7 @@ CREATE TABLE configuracao_slack (
     empresa_id INT NOT NULL UNIQUE,
     ativo TINYINT(1) NOT NULL DEFAULT 1,
     canal VARCHAR(80) NOT NULL DEFAULT '#alertas-criticos',
+    canal_relatorios VARCHAR(80) DEFAULT NULL UNIQUE,
     modo VARCHAR(20) NOT NULL DEFAULT 'CONFIGURADO' CHECK (modo IN ('TUDO', 'CONFIGURADO')),
     nivel_minimo VARCHAR(10) NOT NULL DEFAULT 'ALERTA' CHECK (nivel_minimo IN ('ALERTA', 'CRITICO')),
     cooldown_min INT NOT NULL DEFAULT 60,

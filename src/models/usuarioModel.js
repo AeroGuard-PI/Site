@@ -61,7 +61,14 @@ function deletar(id, empresaId) {
     return database.executar(instrucaoSql, [id, empresaId]);
 }
 
+function identificarEmissor(id, empresaId) {
+    return database.executar(`SELECT u.id, u.nome, e.id AS empresaId, e.razao_social AS empresaNome
+        FROM usuario u JOIN empresa e ON e.id = u.empresa_id
+        WHERE u.id = ? AND u.empresa_id = ?`, [id, empresaId]);
+}
+
 module.exports = {
+    identificarEmissor,
     autenticar,
     cadastrar,
     listarPorEmpresa,

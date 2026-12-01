@@ -1,0 +1,2 @@
+var fs=require('fs'),path=require('path'),service=require('../src/services/reportPdfService');
+service.generateReportPdf(JSON.parse(fs.readFileSync(path.join(__dirname,'../docs/report-system/exemplos/cpu-report.v1.json')))).then(function(pdf){fs.mkdirSync(path.join(__dirname,'../output/pdf'),{recursive:true});fs.writeFileSync(path.join(__dirname,'../output/pdf/cpu-demo.pdf'),pdf);console.log('output/pdf/cpu-demo.pdf '+pdf.length+' bytes')});

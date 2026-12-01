@@ -76,6 +76,8 @@
     elemento.hidden = sessionStorage.IS_ADMIN !== "1";
   });
 
+  document.querySelectorAll(".btn--logout").forEach((link) => link.addEventListener("click", () => fetch("/usuarios/logout", { method: "POST", credentials: "same-origin" })));
+
   if (window.location.pathname.endsWith("cadastro-funcionarios.html") && sessionStorage.IS_ADMIN !== "1") {
     if (sessionStorage.ID_USUARIO) {
       window.location.href = "dashboard.html";
