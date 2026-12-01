@@ -5,7 +5,7 @@ const {
   calcularEta100Min,
   calcularDescontoRecurso,
   calcularSaudeServidor
-} = require("../public/js/insights-valiosos.js");
+} = require("../public/js/analise-preditiva.js");
 
 test("SRV-GATEWAY-02 com CPU 86.1% cronica 562m resulta em nota 40 e faixa danger", () => {
   const gateway = {
