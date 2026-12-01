@@ -2,7 +2,7 @@
   "use strict";
   const empresaId = sessionStorage.EMPRESA_ID, usuarioId = sessionStorage.USUARIO_ID || sessionStorage.ID_USUARIO || sessionStorage.EMAIL_USUARIO || sessionStorage.NOME_USUARIO || "anon", select = document.querySelector("#machine-select"), feedback = document.querySelector("#feedback"), history = document.querySelector("#alert-history"), more = document.querySelector("#show-more-alerts"), archiveToggle = document.querySelector("#toggle-archived"), archivedCount = document.querySelector("#archived-count"), archiveDialog = document.querySelector("#archive-episode-dialog"), storageKey = `aeroguard.dashboard.maquina.${empresaId}`;
   const analytics = window.CpuAnalysis;
-  let periodo = "6h", maquina = localStorage.getItem(storageKey) || "", historyChart, distributionChart, loading = false, queued = false, loaded = false, allEpisodes = [], expanded = false, archivedView = false, pendingArchive;
+  let periodo = "6h", maquina = localStorage.getItem(storageKey) || "", historyChart, distributionChart, loading = false, queued = false, loaded = false, allEpisodes = [], expanded = false, archivedView = false, pendingArchive, reportSnapshot, reportSelection;
   const date = value => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
   const exactDate = value => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(new Date(value));
   const axisDate = value => new Intl.DateTimeFormat("pt-BR", periodo === "7d" ? { day: "2-digit", month: "2-digit" } : { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
@@ -79,15 +79,88 @@
       const button = document.createElement("button"); button.type = "button"; button.className = "cpu-history-action-button"; button.dataset.archiveId = id; button.title = archivedView ? "Restaurar episódio" : episode.emAndamento ? "Episódio em andamento não pode ser arquivado" : "Arquivar episódio"; button.setAttribute("aria-label", button.title); button.disabled = !archivedView && (episode.emAndamento || !id); button.innerHTML = `<svg class="icon icon--16" aria-hidden="true"><use href="#i-${archivedView ? "restore" : "archive"}"/></svg>`; cells[5].append(button); history.append(row);
     });
   }
-  async function load() { if (!empresaId) { setFeedback("Faça login para consultar a análise de CPU.", true); return; } if (loading) { queued = true; return; } loading = true; const requestedMachine = maquina, requestedPeriod = periodo; try { const params = new URLSearchParams({ periodo }); if (requestedMachine) params.set("maquinaId", requestedMachine); const response = await fetch(`/monitoramento/cpu/${encodeURIComponent(empresaId)}?${params}`), data = await response.json(); if (!response.ok) throw new Error(data.mensagem || "Não foi possível carregar a análise."); fillMachines(data.maquinas); if (periodo !== requestedPeriod || maquina !== requestedMachine) { queued = true; return; } const serie = analytics.normalizar(data.serie, maquina), anterior = analytics.normalizar(data.serieAnterior, maquina), threshold = limits(data.limites), indicator = kpis(serie), dist = distribution(serie, threshold), overloads = episodes(serie, threshold); const inicio = new Date(data.periodo && data.periodo.inicio).getTime(), fim = new Date(data.periodo && data.periodo.fim).getTime(), janela = fim - inicio, currentIntervals = analytics.intervalos(serie, maquina, { normalizada: true, inicio, fim }), previousIntervals = analytics.intervalos(anterior, maquina, { normalizada: true, inicio: inicio - janela, fim: inicio }); historyGraph(serie, threshold); distributionGraph(dist); overload(overloads); diagnosis(indicator, currentIntervals, previousIntervals, overloads); allEpisodes = overloads.lista; episodeHistory(allEpisodes); setFeedback(); loaded = true; } catch (error) { setFeedback(error.message, true); if (!loaded) history.innerHTML = `<tr><td colspan="5">${error.message}</td></tr>`; } finally { loading = false; if (queued) { queued = false; load(); } } }
+  async function load() { if (!empresaId) { setFeedback("Faça login para consultar a análise de CPU.", true); return; } if (loading) { queued = true; return; } loading = true; const requestedMachine = maquina, requestedPeriod = periodo; try { const params = new URLSearchParams({ periodo }); if (requestedMachine) params.set("maquinaId", requestedMachine); const response = await fetch(`/monitoramento/cpu/${encodeURIComponent(empresaId)}?${params}`), data = await response.json(); if (!response.ok) throw new Error(data.mensagem || "Não foi possível carregar a análise."); fillMachines(data.maquinas); if (periodo !== requestedPeriod || maquina !== requestedMachine) { queued = true; return; } const serie = analytics.normalizar(data.serie, maquina), anterior = analytics.normalizar(data.serieAnterior, maquina), threshold = limits(data.limites), indicator = kpis(serie), dist = distribution(serie, threshold), overloads = episodes(serie, threshold); const inicio = new Date(data.periodo && data.periodo.inicio).getTime(), fim = new Date(data.periodo && data.periodo.fim).getTime(), janela = fim - inicio, currentIntervals = analytics.intervalos(serie, maquina, { normalizada: true, inicio, fim }), previousIntervals = analytics.intervalos(anterior, maquina, { normalizada: true, inicio: inicio - janela, fim: inicio }); historyGraph(serie, threshold); distributionGraph(dist); overload(overloads); diagnosis(indicator, currentIntervals, previousIntervals, overloads); allEpisodes = overloads.lista; episodeHistory(allEpisodes); setFeedback(); loaded = true; reportSnapshot = maquina && Number.isFinite(fim) ? { maquina, periodo, referencia: new Date(fim).toISOString(), hostname: select.selectedOptions[0]?.textContent, episodes: allEpisodes } : null; updateExportAvailability(); } catch (error) { setFeedback(error.message, true); if (!loaded) history.innerHTML = `<tr><td colspan="5">${error.message}</td></tr>`; } finally { loading = false; if (queued) { queued = false; load(); } } }
   history.addEventListener("click", event => { const button = event.target.closest("[data-archive-id]"); if (!button || button.disabled) return; const records = archivedEpisodes(), id = button.dataset.archiveId, episode = allEpisodes.find(item => item.idArquivamento === id); if (!episode) return; if (archivedView) { const registro = analytics.registroArquivado(episode, records); if (!registro || !analytics.gravarArquivados(localStorage, archiveKey(), records.filter(record => record !== registro))) setFeedback("Não foi possível restaurar o episódio neste navegador.", true); episodeHistory(allEpisodes); return; } pendingArchive = { episode, maquina, periodo, chave: archiveKey() }; if (archiveDialog) archiveDialog.showModal(); });
   archiveToggle.addEventListener("click", () => { archivedView = !archivedView; expanded = false; episodeHistory(allEpisodes); });
   archiveDialog.querySelectorAll("[data-close-archive]").forEach(button => button.addEventListener("click", () => archiveDialog.close()));
   archiveDialog.addEventListener("click", event => { if (event.target === archiveDialog) archiveDialog.close(); });
   document.querySelector("#confirm-archive").addEventListener("click", () => { const pendente = pendingArchive, atual = pendente && pendente.maquina === maquina && pendente.periodo === periodo && pendente.chave === archiveKey() && allEpisodes.some(item => item.idArquivamento === pendente.episode.idArquivamento); if (!atual || pendente.episode.emAndamento) { pendingArchive = undefined; archiveDialog.close(); return; } const records = archivedEpisodes(), id = pendente.episode.idArquivamento, registro = { id, capturas: pendente.episode.capturas, arquivadoEm: new Date().toISOString() }; if (!records.some(item => item.id === id) && !analytics.gravarArquivados(localStorage, archiveKey(), records.concat(registro))) setFeedback("Não foi possível arquivar o episódio neste navegador.", true); pendingArchive = undefined; archiveDialog.close(); episodeHistory(allEpisodes); });
   document.querySelectorAll("[data-user-name]").forEach(element => element.textContent = sessionStorage.NOME_USUARIO || "Usuário");
-  select.addEventListener("change", () => { pendingArchive = undefined; if (archiveDialog.open) archiveDialog.close(); maquina = select.value; localStorage.setItem(storageKey, maquina); expanded = false; load(); });
-  document.querySelectorAll("[data-period]").forEach(button => button.addEventListener("click", () => { pendingArchive = undefined; if (archiveDialog.open) archiveDialog.close(); periodo = button.dataset.period; expanded = false; document.querySelectorAll("[data-period]").forEach(item => { const active = item === button; item.classList.toggle("is-active", active); item.setAttribute("aria-pressed", String(active)); }); load(); }));
+  select.addEventListener("change", () => { pendingArchive = undefined; if (archiveDialog.open) archiveDialog.close(); maquina = select.value; reportSnapshot = null; updateExportAvailability(); localStorage.setItem(storageKey, maquina); expanded = false; load(); });
+  document.querySelectorAll("[data-period]").forEach(button => button.addEventListener("click", () => { pendingArchive = undefined; if (archiveDialog.open) archiveDialog.close(); periodo = button.dataset.period; reportSnapshot = null; updateExportAvailability(); expanded = false; document.querySelectorAll("[data-period]").forEach(item => { const active = item === button; item.classList.toggle("is-active", active); item.setAttribute("aria-pressed", String(active)); }); load(); }));
   more.addEventListener("click", () => { expanded = !expanded; episodeHistory(allEpisodes); });
+  const reportDialog = document.querySelector('#report-dialog');
+  const exportReport = document.querySelector('#export-report');
+  const downloadReport = document.querySelector('#download-report');
+  const reportFeedback = document.querySelector('#report-feedback');
+  const closeReportButtons = reportDialog.querySelectorAll('[data-close-report]');
+  const reportDestinations = reportDialog.querySelectorAll('[name="report-destination"]');
+  let reportBusy = false;
+  function syncReportControls() {
+    const slack = reportDialog.querySelector('[name="report-destination"]:checked')?.value === 'slack';
+    downloadReport.textContent = slack ? 'Enviar pelo Slack' : 'Baixar PDF';
+    downloadReport.disabled = reportBusy;
+    closeReportButtons.forEach(button => button.disabled = reportBusy);
+    reportDestinations.forEach(input => input.disabled = reportBusy);
+  }
+  function updateExportAvailability() {
+    exportReport.disabled = !reportSnapshot || reportSnapshot.maquina !== maquina || reportSnapshot.periodo !== periodo;
+  }
+  function openReport() {
+    if (exportReport.disabled || reportBusy) return;
+    reportDialog.querySelector('[name="report-destination"][value="download"]').checked = true;
+    syncReportControls();
+    const records = archivedEpisodes();
+    // Apenas uma captura por episódio arquivado, já pertencente à análise exibida.
+    const archivedCaptureIds = reportSnapshot.episodes.filter(e => isArchived(e, records)).map(e => String(e.capturas[0])).filter(id => /^\d+$/.test(id));
+    reportSelection = { ...reportSnapshot, archivedCaptureIds };
+    document.querySelector('#report-machine').textContent=reportSelection.hostname; document.querySelector('#report-period').textContent=reportSelection.periodo; document.querySelector('#report-reference').textContent=exactDate(reportSelection.referencia);
+    reportFeedback.textContent = '';
+    reportDialog.showModal();
+  }
+  async function exportPdf() {
+    if (!reportSelection || downloadReport.disabled) return;
+    const snapshot = reportSelection;
+    const slack = reportDialog.querySelector('[name="report-destination"]:checked')?.value === 'slack';
+    reportBusy = true;
+    syncReportControls();
+    reportDialog.setAttribute('aria-busy', 'true');
+    reportFeedback.textContent = slack ? 'Gerando e enviando PDF pelo Slack…' : 'Gerando PDF…';
+    try {
+      const params = new URLSearchParams({ periodo: snapshot.periodo, referencia: snapshot.referencia });
+      const response = await fetch(`/relatorios/cpu/${encodeURIComponent(snapshot.maquina)}${slack ? '/slack' : ''}?${params}`, {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ archivedCaptureIds: snapshot.archivedCaptureIds })
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.mensagem || 'Não foi possível gerar o relatório.');
+      }
+      if (slack) {
+        const result = await response.json().catch(() => null);
+        if (!result || result.mensagem !== 'Relatório enviado pelo Slack.') throw new Error('Não foi possível confirmar o envio. Confira o canal Slack antes de tentar novamente.');
+        reportFeedback.textContent = result.mensagem;
+        return;
+      }
+      if (!response.headers.get('content-type')?.includes('application/pdf')) throw new Error('Resposta inválida do servidor.');
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url; link.download = 'relatorio-cpu.pdf';
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      reportDialog.close();
+    } catch (error) { reportFeedback.textContent = slack && error instanceof TypeError ? 'Falha de comunicação. Confira o canal Slack antes de tentar novamente.' : error.message; }
+    finally {
+      reportBusy = false;
+      syncReportControls();
+      reportDialog.removeAttribute('aria-busy');
+    }
+  }
+  exportReport.addEventListener('click', openReport);
+  closeReportButtons.forEach(button => button.addEventListener('click', () => { if (!reportBusy) reportDialog.close(); }));
+  reportDialog.addEventListener('cancel', event => { if (reportBusy) event.preventDefault(); });
+  downloadReport.addEventListener('click', exportPdf);
+  reportDestinations.forEach(input => input.addEventListener('change', syncReportControls));
+  updateExportAvailability();
   load(); window.setInterval(load, 15000);
 })();

@@ -1,0 +1,7 @@
+# Referência: relatório de Análise de CPU
+
+O endpoint existente `GET /monitoramento/cpu/:empresaId` já busca máquinas, série atual/anterior, limites, alertas e período. `public/js/cpu-analysis.js` já suporta `module.exports` e exporta `normalizar`, `intervalos`, `median`, `extremos`, `sustentada`, `episodios`, `distribuicao` e `diagnostico`, com testes automatizados. Na Fase 3, o Node deve importá-lo diretamente; não há extração, portabilidade ou duplicação de cálculo prevista.
+
+O adaptador CPU deve congelar máquina, período e limites, calcular utilização atual, mínimo/máximo/mediana, pico, maior carga sustentada e seus extremos, distribuição por faixa, diagnóstico, recomendações e todos os episódios detectados. Cada episódio traz início/fim, duração, pico, classificação e estado de criticidade. Cobertura, lacunas e configuração insuficiente devem permanecer em `dataCoverage`/`limitations`, mesmo quando há episódios observados.
+
+Arquivamento é metadado local: a chave atual é `aeroguard.cpu.arquivados.v1:<empresa>:<usuário>:<máquina>:cpu`. Ele não altera cálculos. Como o servidor não acessa `localStorage`, o cliente pode enviar apenas a marca de arquivamento para episódios que já pertencem ao resultado autorizado; o servidor recalcula todos os episódios e anota `archived: true` por interseção das capturas. Ausência, corrupção ou incompatibilidade desse metadado deve resultar em `archived: null`, nunca ocultar episódio. O exemplo completo está em [cpu-report.v1.json](exemplos/cpu-report.v1.json).
