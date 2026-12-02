@@ -66,16 +66,13 @@
           <p>Gerencie servidores monitorados, limites de alerta e notificações da empresa.</p>
         </div>
         <div class="machine-header__actions">
-          <button class="btn btn--secondary" type="button" id="open-slack-dialog">
-            Alertas Slack
-          </button>
           <button class="btn btn--filled" type="button" id="toggle-form">
             Cadastrar máquina
           </button>
         </div>
       </header>
 
-      <section class="panel">
+      <section class="panel machine-list-panel">
         <div class="panel__head machine-list-head">
           <div>
             <h2 class="panel__title">Máquinas cadastradas</h2>
@@ -103,6 +100,60 @@
             </tbody>
           </table>
         </div>
+        <div class="machine-pagination" id="machine-pagination">
+          <span class="machine-pagination__info" id="machine-page-info">Página 1 de 1</span>
+          <div class="machine-pagination__controls">
+            <button class="btn btn--secondary" type="button" id="page-prev">Anterior</button>
+            <button class="btn btn--secondary" type="button" id="page-next">Próxima</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel slack-panel">
+        <div class="panel__head">
+          <div>
+            <h2 class="panel__title">Alertas no Slack</h2>
+            <span class="panel__meta">Notificações da empresa</span>
+          </div>
+        </div>
+        <form id="slack-form" class="slack-form">
+          <label class="slack-toggle">
+            <input type="checkbox" name="ativo" checked />
+            Ativar alertas no Slack para esta empresa
+          </label>
+          <div class="machine-fields">
+            <label>
+              Canal do Slack (alertas)
+              <input type="text" name="canal" placeholder="#alertas-criticos" required />
+            </label>
+            <label>
+              Canal de relatórios PDF (ID)
+              <input type="text" name="canal_relatorios" placeholder="C0123456789" />
+            </label>
+            <label>
+              Modo de envio
+              <select name="modo">
+                <option value="CONFIGURADO">Configurado (Anti-fadiga)</option>
+                <option value="TUDO">Receber tudo (toda captura)</option>
+              </select>
+            </label>
+            <label>
+              Nível mínimo
+              <select name="nivel_minimo">
+                <option value="ALERTA">Alerta (80%+)</option>
+                <option value="CRITICO">Somente Crítico (90%+)</option>
+              </select>
+            </label>
+            <label>
+              Repetir aviso a cada (min)
+              <input type="number" name="cooldown_min" min="0" max="1440" value="60" required />
+            </label>
+          </div>
+          <p class="form-feedback" data-slack-feedback></p>
+          <div class="machine-actions">
+            <button class="btn btn--filled" type="submit">Salvar preferências</button>
+          </div>
+        </form>
       </section>
 
       <dialog class="discretizacao-dialog machine-dialog" id="machine-dialog" aria-labelledby="machine-form-title">
@@ -163,52 +214,6 @@
             <button class="btn btn--secondary" type="button" data-cancel-reset>Cancelar</button>
             <button class="btn btn--filled" type="button" data-confirm-reset>Restaurar padrão</button>
           </div>
-        </div>
-      </dialog>
-
-      <dialog class="discretizacao-dialog machine-dialog" id="slack-dialog" aria-labelledby="slack-dialog-title">
-        <div class="discretizacao-dialog__content">
-          <div class="dialog-head">
-            <div>
-              <p class="mono-label">NOTIFICAÇÕES</p>
-              <h2 class="discretizacao-dialog__title" id="slack-dialog-title">Alertas no Slack</h2>
-            </div>
-            <button class="btn btn--secondary" type="button" id="close-slack-dialog">Fechar</button>
-          </div>
-          <form id="slack-form" class="dialog-form">
-            <label class="slack-toggle">
-              <input type="checkbox" name="ativo" checked />
-              Ativar alertas no Slack para esta empresa
-            </label>
-            <div class="machine-fields machine-fields--two">
-              <label>
-                Canal do Slack
-                <input type="text" name="canal" placeholder="#alertas-criticos" required />
-              </label>
-              <label>
-                Modo de envio
-                <select name="modo">
-                  <option value="CONFIGURADO">Configurado (Anti-fadiga)</option>
-                  <option value="TUDO">Receber tudo (toda captura)</option>
-                </select>
-              </label>
-              <label>
-                Nível mínimo
-                <select name="nivel_minimo">
-                  <option value="ALERTA">Alerta (80%+)</option>
-                  <option value="CRITICO">Somente Crítico (90%+)</option>
-                </select>
-              </label>
-              <label>
-                Repetir aviso a cada (min)
-                <input type="number" name="cooldown_min" min="0" max="1440" value="60" required />
-              </label>
-            </div>
-            <p class="form-feedback" data-slack-feedback></p>
-            <div class="discretizacao-dialog__actions">
-              <button class="btn btn--filled" type="submit">Salvar preferências</button>
-            </div>
-          </form>
         </div>
       </dialog>
     </main>
