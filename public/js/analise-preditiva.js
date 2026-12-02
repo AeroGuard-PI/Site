@@ -1289,7 +1289,7 @@
         sufixo = "?" + parametros.toString();
       }
 
-      const resposta = await fetch(`/monitoramento/preditiva/${encodeURIComponent(empresaId)}${sufixo}`);
+      const resposta = await fetch(`/monitoramento/preditiva/${encodeURIComponent(empresaId)}${sufixo}`, { signal: AbortSignal.timeout(10000) });
       let dados = null;
       try {
         dados = await resposta.json();

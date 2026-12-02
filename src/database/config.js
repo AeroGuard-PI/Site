@@ -5,8 +5,13 @@ var mySqlConfig = {
     database: process.env.DB_DATABASE,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
-    port: process.env.DB_PORT
+    port: process.env.DB_PORT,
+    connectionLimit: 10,
+    connectTimeout: 10000
 };
+
+// Mantém um conjunto fixo de conexões abertas e reutiliza entre consultas.
+var pool = mysql.createPool(mySqlConfig);
 
 function executar(instrucao, parametros = []) {
 
@@ -16,9 +21,7 @@ function executar(instrucao, parametros = []) {
     }
 
     return new Promise(function (resolve, reject) {
-        var conexao = mysql.createConnection(mySqlConfig);
-        conexao.query(instrucao, parametros, function (erro, resultados) {
-            conexao.end();
+        pool.query(instrucao, parametros, function (erro, resultados) {
             if (erro) {
                 return reject(erro);
             }
@@ -35,32 +38,37 @@ function executarTransacao(operacao) {
     }
 
     return new Promise(function (resolve, reject) {
-        var conexao = mysql.createConnection(mySqlConfig);
-        conexao.beginTransaction(function (erroInicio) {
-            if (erroInicio) {
-                conexao.end();
-                return reject(erroInicio);
+        pool.getConnection(function (erroConexao, conexao) {
+            if (erroConexao) {
+                return reject(erroConexao);
             }
 
-            function executarNaTransacao(instrucao, parametros = []) {
-                return new Promise(function (resolveConsulta, rejectConsulta) {
-                    conexao.query(instrucao, parametros, function (erro, resultados) {
-                        if (erro) return rejectConsulta(erro);
-                        resolveConsulta(resultados);
+            conexao.beginTransaction(function (erroInicio) {
+                if (erroInicio) {
+                    conexao.release();
+                    return reject(erroInicio);
+                }
+
+                function executarNaTransacao(instrucao, parametros = []) {
+                    return new Promise(function (resolveConsulta, rejectConsulta) {
+                        conexao.query(instrucao, parametros, function (erro, resultados) {
+                            if (erro) return rejectConsulta(erro);
+                            resolveConsulta(resultados);
+                        });
                     });
-                });
-            }
+                }
 
-            Promise.resolve(operacao(executarNaTransacao)).then(function (resultado) {
-                conexao.commit(function (erroCommit) {
-                    conexao.end();
-                    if (erroCommit) return reject(erroCommit);
-                    resolve(resultado);
-                });
-            }).catch(function (erro) {
-                conexao.rollback(function () {
-                    conexao.end();
-                    reject(erro);
+                Promise.resolve(operacao(executarNaTransacao)).then(function (resultado) {
+                    conexao.commit(function (erroCommit) {
+                        conexao.release();
+                        if (erroCommit) return reject(erroCommit);
+                        resolve(resultado);
+                    });
+                }).catch(function (erro) {
+                    conexao.rollback(function () {
+                        conexao.release();
+                        reject(erro);
+                    });
                 });
             });
         });

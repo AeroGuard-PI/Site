@@ -19,7 +19,7 @@
   async function carregar() {
     if (!empresaId) { feedback.textContent = "Faça login para consultar o histórico."; return; }
     try {
-      const resposta = await fetch(`/monitoramento/visao-geral/${empresaId}`);
+      const resposta = await fetch(`/monitoramento/visao-geral/${empresaId}`, { signal: AbortSignal.timeout(10000) });
       const dados = await resposta.json();
       if (!resposta.ok) throw Error(dados.mensagem);
       const area = document.querySelector("#maximos");

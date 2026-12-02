@@ -84,9 +84,9 @@ function visaoGeral(req, res) {
     var dataInicial = obterPeriodo(req.query.periodo || "7d");
     Promise.all([
         monitoramentoModel.maximosHistoricos(empresaId),
-        monitoramentoModel.seriePorComponente(empresaId, null, "CPU", dataInicial),
-        monitoramentoModel.seriePorComponente(empresaId, null, "Memória", dataInicial),
-        monitoramentoModel.seriePorComponente(empresaId, null, "Disco", dataInicial)
+        monitoramentoModel.seriePorComponente(empresaId, null, "CPU", dataInicial, 500),
+        monitoramentoModel.seriePorComponente(empresaId, null, "Memória", dataInicial, 500),
+        monitoramentoModel.seriePorComponente(empresaId, null, "Disco", dataInicial, 500)
     ]).then(function (resultados) {
         res.json({ maximos: resultados[0], cpu: resultados[1], memoria: resultados[2], disco: resultados[3] });
     }).catch(function (erro) {
