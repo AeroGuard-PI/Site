@@ -564,4 +564,117 @@ function acionarSlackPreditiva(req, res) {
     });
 }
 
-module.exports = { dashboard, visaoGeral, analiseCpu, preditiva, acionarSlackPreditiva, gerarProjecao2h, montarExposicao24h, resumirMaquina, compararMaquinasNoRanking, enriquecerFrota };
+function analiseDisco(req, res) {
+    var empresaId = Number(req.params.empresaId);
+    var maquinaId = Number(req.query.maquinaId);
+    var periodo = req.query.periodo || "24h";
+    var horas = { "24h": 24, "7d": 168, "30d": 720 }[periodo];
+    if (!empresaValida(empresaId) || !idMaquinaValido(req.query.maquinaId) || !maquinaId || !horas) {
+        return res.status(400).json({ mensagem: "Selecione uma máquina e um período válidos." });
+    }
+    var dataInicial = new Date(Date.now() - horas * 60 * 60 * 1000);
+    monitoramentoModel.listarMaquinas(empresaId).then(function (maquinas) {
+        if (!maquinas.some(function (maquina) { return Number(maquina.id) === maquinaId; })) {
+            return res.status(404).json({ mensagem: "Máquina não encontrada para esta empresa." });
+        }
+        return Promise.all([
+            monitoramentoModel.resumoDisco(empresaId, maquinaId),
+            monitoramentoModel.taxaTransferenciaDisco(empresaId, maquinaId),
+            monitoramentoModel.serieDisco(empresaId, maquinaId, dataInicial),
+            monitoramentoModel.pastasDisco(empresaId, maquinaId),
+            monitoramentoModel.alertasDisco(empresaId, maquinaId, dataInicial)
+        ]).then(function (resultados) {
+            res.json({ maquinas: maquinas, maquinaSelecionada: maquinaId, periodo: periodo, resumo: resultados[0], transferencias: resultados[1], serie: resultados[2], pastas: resultados[3], alertas: resultados[4] });
+        });
+    }).catch(function (erro) {
+        console.error(erro);
+        res.status(500).json({ mensagem: "Não foi possível consultar os dados de disco." });
+    });
+}
+
+function valorSlack(valor) {
+    return String(valor == null || valor === "" ? "—" : valor)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+}
+
+async function enviarRelatorioDiscoSlack(req, res) {
+    var empresaId = Number(req.params.empresaId);
+    var maquinaId = Number(req.body.maquinaId);
+    if (!empresaValida(empresaId) || !idMaquinaValido(req.body.maquinaId) || !maquinaId) {
+        return res.status(400).json({ mensagem: "Selecione uma máquina válida." });
+    }
+    var token = (process.env.SLACK_BOT_TOKEN || "").trim();
+    if (!token) return res.status(503).json({ mensagem: "A integração Slack não está configurada no servidor." });
+
+    try {
+        var resultados = await Promise.all([
+            monitoramentoModel.listarMaquinas(empresaId),
+            empresaModel.buscarConfigSlack(empresaId)
+        ]);
+        var maquina = resultados[0].find(function (item) { return Number(item.id) === maquinaId; });
+        if (!maquina) return res.status(404).json({ mensagem: "Máquina não encontrada para esta empresa." });
+
+        var configuracaoSlack = resultados[1][0] || { ativo: 1, canal: "#alertas-criticos" };
+        if (!Number(configuracaoSlack.ativo)) {
+            return res.status(409).json({ mensagem: "As notificações Slack estão desativadas para esta empresa." });
+        }
+
+        var dataInicial = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+        var dados = await Promise.all([
+            monitoramentoModel.resumoDisco(empresaId, maquinaId),
+            monitoramentoModel.serieDisco(empresaId, maquinaId, dataInicial),
+            monitoramentoModel.pastasDisco(empresaId, maquinaId),
+            monitoramentoModel.limitesDisco(empresaId, maquinaId)
+        ]);
+        var resumo = dados[0];
+        var serie = dados[1];
+        var pastas = dados[2];
+        var limites = dados[3][0];
+        if (!limites || limites.limiteAlerta == null || limites.limiteCritico == null) {
+            return res.status(409).json({ mensagem: "Configure os limites de alerta e crítico do disco antes de enviar o relatório." });
+        }
+        var usoAtual = serie[serie.length - 1];
+        if (!usoAtual) return res.status(409).json({ mensagem: "Não há captura recente de uso do disco para enviar." });
+
+        var valorUso = Number(usoAtual.valor);
+        var status = valorUso >= Number(limites.limiteCritico)
+            ? "CRÍTICO"
+            : valorUso >= Number(limites.limiteAlerta) ? "ALERTA" : "NORMAL";
+        var livre = resumo.find(function (item) { return item.tipo === "Disco Livre"; });
+        var cache = resumo.find(function (item) { return item.tipo === "Cache"; });
+        var pasta = pastas[0];
+        var dataCaptura = new Date(usoAtual.data_hora).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+        var mensagem = [
+            "*Relatório individual de disco — " + valorSlack(maquina.hostname) + "*",
+            "Status: *" + status + "*",
+            "Uso atual: *" + valorUso.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%*",
+            "Limites definidos: alerta " + Number(limites.limiteAlerta) + "% · crítico " + Number(limites.limiteCritico) + "%",
+            "Espaço livre: " + (livre ? Number(livre.valor).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " " + valorSlack(livre.unidade) : "sem captura"),
+            "Cache: " + (cache ? Number(cache.valor).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " " + valorSlack(cache.unidade) : "sem captura"),
+            "Pasta mais ocupada: " + (pasta ? valorSlack(pasta.descricao) + " (" + Number(pasta.valor).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " " + valorSlack(pasta.unidade) + ")" : "sem captura"),
+            "Captura de uso: " + dataCaptura
+        ].join("\n");
+
+        var respostaSlack = await fetch("https://slack.com/api/chat.postMessage", {
+            method: "POST",
+            headers: {
+                Authorization: "Bearer " + token,
+                "Content-Type": "application/json; charset=utf-8"
+            },
+            body: JSON.stringify({ channel: configuracaoSlack.canal, text: mensagem })
+        });
+        var retornoSlack = await respostaSlack.json();
+        if (!respostaSlack.ok || !retornoSlack.ok) {
+            console.error("Falha ao enviar relatório Slack:", retornoSlack.error || respostaSlack.status);
+            return res.status(502).json({ mensagem: "O Slack não aceitou o relatório. Confira o canal e as permissões do bot." });
+        }
+        return res.status(200).json({ mensagem: "Relatório enviado para " + configuracaoSlack.canal + "." });
+    } catch (erro) {
+        console.error("Falha ao preparar relatório de disco para Slack:", erro);
+        return res.status(500).json({ mensagem: "Não foi possível enviar o relatório de disco." });
+    }
+}
+
+module.exports = { dashboard, visaoGeral, analiseCpu, preditiva, acionarSlackPreditiva, gerarProjecao2h, montarExposicao24h, resumirMaquina, compararMaquinasNoRanking, enriquecerFrota, analiseDisco, enviarRelatorioDiscoSlack };
