@@ -173,7 +173,11 @@
       fim = total;
     }
 
-    pageInfo.textContent = `Página ${paginaAtual} de ${totalPaginas} (${total} máquinas)`;
+    let sufixo = "máquinas";
+    if (total === 1) {
+      sufixo = "máquina";
+    }
+    pageInfo.textContent = `Página ${paginaAtual} de ${totalPaginas} (${total} ${sufixo})`;
     btnPrev.disabled = paginaAtual <= 1;
     btnNext.disabled = paginaAtual >= totalPaginas;
 
