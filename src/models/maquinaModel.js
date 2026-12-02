@@ -9,7 +9,8 @@ function listarPorEmpresa(empresaId) {
     var instrucaoSql = `
         SELECT m.id, m.hostname, m.so, m.macAddress,
             GROUP_CONCAT(DISTINCT CASE WHEN cm.disponibilidade = 1 THEN c.nome END ORDER BY c.nome SEPARATOR ', ') AS componentes,
-            COALESCE(MAX(cm.disponibilidade), 0) AS disponibilidade
+            COALESCE(MAX(cm.disponibilidade), 0) AS disponibilidade,
+            EXISTS (SELECT 1 FROM captura cp WHERE cp.maquina_id = m.id) AS temCaptura
         FROM maquina m
         LEFT JOIN configuracao_maquina cm ON cm.maquina_captura_id = m.id
         LEFT JOIN componentes c ON c.id = cm.componentes_id

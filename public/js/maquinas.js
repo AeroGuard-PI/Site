@@ -147,8 +147,15 @@
         const td = tr.querySelectorAll("td");
 
         let statusTexto = "Inativa";
+        let statusClasse = "status-badge status-badge--off";
         if (Number(m.disponibilidade) === 1) {
-          statusTexto = "Disponível";
+          if (Number(m.temCaptura) === 1) {
+            statusTexto = "Disponível";
+            statusClasse = "status-badge status-badge--ok";
+          } else {
+            statusTexto = "Pendente";
+            statusClasse = "status-badge status-badge--warn";
+          }
         }
 
         const valores = [
@@ -163,11 +170,7 @@
 
         const badge = document.createElement("span");
         badge.textContent = statusTexto;
-        if (Number(m.disponibilidade) === 1) {
-          badge.className = "status-badge status-badge--ok";
-        } else {
-          badge.className = "status-badge status-badge--off";
-        }
+        badge.className = statusClasse;
         td[4].append(badge);
 
         const [limitesBtn, editar, excluir] = tr.querySelectorAll("button");
@@ -210,7 +213,7 @@
             if (res.status !== 204) {
               const d = await res.json();
               if (d && d.modo === "desativada") {
-                msg = "Máquina desativada (histórico preservado).";
+                msg = "Máquina apenas desativada pois já possui capturas registradas.";
               }
             }
             mostrar(msg);
