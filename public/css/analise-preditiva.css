@@ -407,3 +407,35 @@
   .dashboard-page .insights-servers { min-height: 0; }
   .dashboard-page .insights-slack-actions .btn { width: 100%; justify-content: center; }
 }
+
+/* Botão e modal de relatório PDF / Slack (padrão cpu.css) */
+.dashboard-page .dashboard-header{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.dashboard-page #export-report.preditiva-export-btn{background:transparent!important;border:1px solid #fff!important;color:#fff!important;transition:background .2s,border-color .2s}
+.dashboard-page #export-report.preditiva-export-btn:hover:not(:disabled){background:#007dc5!important;border-color:#007dc5!important}
+.dashboard-page #export-report.preditiva-export-btn:disabled{opacity:.45;cursor:not-allowed}
+#report-dialog{width:min(520px,calc(100% - 32px));padding:0;border:1px solid var(--border);border-radius:.75rem;background:var(--surface)}
+#report-dialog .discretizacao-dialog__content{position:relative;padding:20px}
+.report-close{position:absolute;right:14px;top:12px;background:none;border:0;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}
+.report-context-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.report-context-card{border:1px solid var(--border);border-radius:.5rem;padding:0;overflow:hidden}
+.report-context-card div{border:0;border-radius:0;padding:9px 11px}
+.report-context-card div:first-child{grid-column:1/-1;border-bottom:1px solid var(--border)}
+.report-context-card div+div{border-right:1px solid var(--border)}
+.report-context-grid b{display:block;font-size:9px;color:var(--muted);margin-bottom:3px;text-transform:uppercase;letter-spacing:.06em}
+.report-context-grid span{display:block;font-size:13px;color:var(--fg);font-weight:600}
+.report-method-title{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin:14px 0 6px}
+.report-custom-grid{display:grid;gap:8px;border:1px solid var(--border);border-radius:.5rem;padding:10px 12px}
+.report-field{display:grid;gap:4px;font-size:11px;color:var(--muted)}
+.report-field select{width:100%;padding:6px 8px;border-radius:.4rem;border:1px solid var(--border);background:var(--surface-high);color:var(--fg);font-size:12px}
+.report-check{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--fg);cursor:pointer}
+.report-check input{accent-color:var(--signal)}
+.report-option{display:flex;align-items:center;gap:12px;border:1px solid var(--border);padding:9px;border-radius:.5rem;margin:7px 0;cursor:pointer;background:transparent}
+.report-option input{position:absolute;opacity:0}
+.report-option-icon{width:26px;height:26px;display:grid;place-items:center;border-radius:.4rem;background:rgb(0 125 197 / .15);color:var(--signal);font-weight:700}
+.report-option-icon svg{width:20px;height:20px}
+.report-option span:last-child{font-size:11px;color:var(--muted)}
+.report-option b{font-size:12px;color:var(--fg)}
+.report-option:has(input:checked){border-color:var(--signal);background:rgb(0 125 197 / .12)}
+.report-option:has(input:checked)::after{content:'✓';margin-left:auto;color:var(--signal);font-weight:700}
+.report-option:has(input:not(:checked))::after{content:none}
+@media(max-width:600px){.dashboard-page .dashboard-header{align-items:flex-start;flex-direction:column}.report-context-grid{grid-template-columns:1fr}}

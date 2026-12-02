@@ -43,6 +43,7 @@
 
     formSlack.ativo.checked = dados.ativo == 1;
     formSlack.canal.value = dados.canal || "#alertas-criticos";
+    formSlack.canal_relatorios.value = dados.canal_relatorios || "";
     formSlack.modo.value = dados.modo;
     formSlack.nivel_minimo.value = dados.nivel_minimo;
     formSlack.cooldown_min.value = dados.cooldown_min;
@@ -66,6 +67,7 @@
       body: JSON.stringify({
         ativo: formSlack.ativo.checked,
         canal: formSlack.canal.value,
+        canal_relatorios: formSlack.canal_relatorios.value,
         modo: formSlack.modo.value,
         nivel_minimo: formSlack.nivel_minimo.value,
         cooldown_min: Number(formSlack.cooldown_min.value),

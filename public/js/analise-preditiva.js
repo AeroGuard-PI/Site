@@ -1327,6 +1327,7 @@
       renderizarSaudeCard(dados.selecionada);
       sincronizarAbasComponente(componenteAtivo);
       renderizarGrafico();
+      atualizarDisponibilidadeRelatorio();
     } catch (erro) {
       diagnosticoLista.replaceChildren();
       adicionarAlerta(diagnosticoLista, "Erro ao carregar", erro.message, "warning");
@@ -1437,6 +1438,120 @@
       renderizarDiagnostico(ultimoPayload && ultimoPayload.selecionada);
     }
   });
+
+  const reportDialog = document.querySelector("#report-dialog");
+  const exportReport = document.querySelector("#export-report");
+  const downloadReport = document.querySelector("#download-report");
+  const reportFeedback = document.querySelector("#report-feedback");
+  const reportComponent = document.querySelector("#report-component");
+  const reportIncludeFleet = document.querySelector("#report-include-fleet");
+  const closeReportButtons = reportDialog ? reportDialog.querySelectorAll("[data-close-report]") : [];
+  const reportDestinations = reportDialog ? reportDialog.querySelectorAll('[name="report-destination"]') : [];
+  let reportBusy = false;
+  let reportSelection = null;
+
+  function formatarDataExata(isoStr) {
+    const d = new Date(isoStr);
+    return Number.isFinite(+d) ? d.toLocaleString("pt-BR") : "—";
+  }
+
+  function atualizarDisponibilidadeRelatorio() {
+    if (!exportReport) return;
+    exportReport.disabled = !(ultimoPayload && ultimoPayload.selecionada && maquinaSelecionadaId);
+  }
+
+  function sincronizarControlesRelatorio() {
+    if (!reportDialog || !downloadReport) return;
+    const slack = reportDialog.querySelector('[name="report-destination"]:checked')?.value === "slack";
+    downloadReport.textContent = slack ? "Enviar pelo Slack" : "Baixar PDF";
+    downloadReport.disabled = reportBusy;
+    if (reportComponent) reportComponent.disabled = reportBusy;
+    if (reportIncludeFleet) reportIncludeFleet.disabled = reportBusy;
+    closeReportButtons.forEach(btn => { btn.disabled = reportBusy; });
+    reportDestinations.forEach(input => { input.disabled = reportBusy; });
+  }
+
+  function abrirModalRelatorio() {
+    if (!reportDialog || !exportReport || exportReport.disabled || reportBusy || !ultimoPayload?.selecionada) return;
+    const sel = ultimoPayload.selecionada;
+    const destDownload = reportDialog.querySelector('[name="report-destination"][value="download"]');
+    if (destDownload) destDownload.checked = true;
+    if (reportComponent) reportComponent.value = "TODOS";
+    if (reportIncludeFleet) reportIncludeFleet.checked = true;
+    sincronizarControlesRelatorio();
+    reportSelection = {
+      maquinaId: sel.id,
+      hostname: sel.hostname || `Máquina #${sel.id}`,
+      referencia: new Date().toISOString()
+    };
+    const machineEl = document.querySelector("#report-machine");
+    const refEl = document.querySelector("#report-reference");
+    if (machineEl) machineEl.textContent = reportSelection.hostname;
+    if (refEl) refEl.textContent = formatarDataExata(reportSelection.referencia);
+    if (reportFeedback) reportFeedback.textContent = "";
+    reportDialog.showModal();
+  }
+
+  async function exportarRelatorioPdf() {
+    if (!reportSelection || !downloadReport || downloadReport.disabled) return;
+    const snapshot = reportSelection;
+    const slack = reportDialog.querySelector('[name="report-destination"]:checked')?.value === "slack";
+    const componente = reportComponent ? reportComponent.value : "TODOS";
+    const incluirFrota = reportIncludeFleet ? reportIncludeFleet.checked : true;
+    reportBusy = true;
+    sincronizarControlesRelatorio();
+    reportDialog.setAttribute("aria-busy", "true");
+    if (reportFeedback) reportFeedback.textContent = slack ? "Gerando e enviando PDF pelo Slack…" : "Gerando PDF…";
+    try {
+      const resposta = await fetch(`/relatorios/preditiva/${encodeURIComponent(snapshot.maquinaId)}${slack ? "/slack" : ""}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ componente, incluirFrota, referencia: snapshot.referencia })
+      });
+      if (!resposta.ok) {
+        const erro = await resposta.json().catch(() => ({}));
+        throw new Error(erro.mensagem || "Não foi possível gerar o relatório.");
+      }
+      if (slack) {
+        const result = await resposta.json().catch(() => null);
+        if (!result || result.mensagem !== "Relatório enviado pelo Slack.") {
+          throw new Error("Não foi possível confirmar o envio. Confira o canal Slack antes de tentar novamente.");
+        }
+        if (reportFeedback) reportFeedback.textContent = result.mensagem;
+        return;
+      }
+      if (!resposta.headers.get("content-type")?.includes("application/pdf")) {
+        throw new Error("Resposta inválida do servidor.");
+      }
+      const url = URL.createObjectURL(await resposta.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "relatorio-preditiva.pdf";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      reportDialog.close();
+    } catch (erro) {
+      if (reportFeedback) {
+        reportFeedback.textContent = slack && erro instanceof TypeError
+          ? "Falha de comunicação. Confira o canal Slack antes de tentar novamente."
+          : erro.message;
+      }
+    } finally {
+      reportBusy = false;
+      sincronizarControlesRelatorio();
+      reportDialog.removeAttribute("aria-busy");
+    }
+  }
+
+  if (exportReport) exportReport.addEventListener("click", abrirModalRelatorio);
+  closeReportButtons.forEach(btn => btn.addEventListener("click", () => { if (!reportBusy && reportDialog) reportDialog.close(); }));
+  if (reportDialog) reportDialog.addEventListener("cancel", evento => { if (reportBusy) evento.preventDefault(); });
+  if (downloadReport) downloadReport.addEventListener("click", exportarRelatorioPdf);
+  reportDestinations.forEach(input => input.addEventListener("change", sincronizarControlesRelatorio));
+  atualizarDisponibilidadeRelatorio();
 
   carregar();
   setInterval(carregar, 30000);

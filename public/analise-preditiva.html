@@ -94,6 +94,7 @@
           <h1>Análise Preditiva</h1>
           <p>Acompanhe a tendência de uso da frota e veja em quanto tempo cada servidor pode atingir o limite.</p>
         </div>
+        <button class="btn preditiva-export-btn" id="export-report" type="button" disabled>Exportar relatório</button>
       </header>
 
       <section class="dashboard-servers insights-machine-selector" aria-label="Seleção de servidor">
@@ -278,6 +279,50 @@
           </tr>
         </tbody>
       </table>
+    </div>
+  </dialog>
+  <dialog class="discretizacao-dialog" id="report-dialog" aria-labelledby="report-dialog-title">
+    <div class="discretizacao-dialog__content">
+      <p class="mono-label">Relatório operacional</p>
+      <button class="report-close" type="button" data-close-report aria-label="Fechar">×</button>
+      <h2 class="discretizacao-dialog__title" id="report-dialog-title">Exportar relatório</h2>
+      <div class="report-context-grid report-context-card">
+        <div><b>Máquina</b><span id="report-machine"></span></div>
+        <div><b>Janela</b><span id="report-period">Últimas 3h + projeção 2h</span></div>
+        <div><b>Referência</b><span id="report-reference"></span></div>
+      </div>
+      <p class="report-method-title">Personalização</p>
+      <div class="report-custom-grid">
+        <label class="report-field" for="report-component">
+          <span>Componente no gráfico</span>
+          <select id="report-component">
+            <option value="TODOS">Todos (Memória, CPU e Disco)</option>
+            <option value="Memória">Memória</option>
+            <option value="CPU">CPU</option>
+            <option value="Disco">Disco</option>
+          </select>
+        </label>
+        <label class="report-check" for="report-include-fleet">
+          <input type="checkbox" id="report-include-fleet" checked>
+          <span>Incluir ranking da frota (+2h)</span>
+        </label>
+      </div>
+      <p class="report-method-title">Método de exportação</p>
+      <label class="report-option">
+        <span class="report-option-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 11v6m-3-3 3 3 3-3" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
+        <input type="radio" name="report-destination" value="download" checked>
+        <span><b>Baixar PDF</b><br>Salve o relatório no dispositivo.</span>
+      </label>
+      <label class="report-option">
+        <span class="report-option-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4m5-5a2 2 0 1 0 0-4 2 2 0 0 0 0 4m5 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4M9 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4m6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
+        <input type="radio" name="report-destination" value="slack">
+        <span><b>Enviar pelo Slack</b><br>Envie o PDF ao canal autorizado da empresa.</span>
+      </label>
+      <p id="report-feedback" role="status" aria-live="polite"></p>
+      <div class="discretizacao-dialog__actions">
+        <button class="btn btn--secondary" type="button" data-close-report>Cancelar</button>
+        <button class="btn btn--filled" type="button" id="download-report">Baixar PDF</button>
+      </div>
     </div>
   </dialog>
 </body>
