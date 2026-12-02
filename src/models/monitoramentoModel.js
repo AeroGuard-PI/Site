@@ -298,7 +298,7 @@ function alertasDisco(empresaId, maquinaId, dataInicial) {
         ) intervalos_alerta
         WHERE posicao_intervalo = 1
         ORDER BY data_hora DESC, id DESC
-        LIMIT 2`, [empresaId, maquinaId, dataInicial]);
+        LIMIT 3`, [empresaId, maquinaId, dataInicial]);
 }
 
 function limitesDisco(empresaId, maquinaId) {

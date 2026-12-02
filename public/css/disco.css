@@ -42,9 +42,7 @@
 .dashboard-page:has(.disk-charts) .disk-alert-panel .alert__icon{width:2rem;height:2rem}
 .dashboard-page:has(.disk-charts) .disk-alert-panel .alert__text{font-size:.875rem}
 .dashboard-page:has(.disk-charts) .disk-alert-panel .alert__time{font-size:11px}
-.dashboard-page:has(.disk-charts) .disk-alert-panel .disk-slack-report{align-self:flex-start;flex:0 0 auto}
 .dashboard-page:has(.disk-charts) .disk-selector-controls select{appearance:none;-webkit-appearance:none;padding-right:2rem;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23EAF0F6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right .75rem center;background-size:1rem}
-@media(max-width:560px){.dashboard-page:has(.disk-charts) .disk-alert-panel .disk-slack-report{width:100%}}
 .dashboard-page:has(.disk-charts) .disk-folder-ranking-panel{display:flex;flex-direction:column;min-width:0}
 .dashboard-page:has(.disk-charts) .disk-folder-ranking__columns{display:grid;grid-template-columns:2.5rem minmax(0,1fr) minmax(7rem,auto);align-items:center;gap:.75rem;margin:.5rem 0 .2rem;padding:0 .75rem;color:var(--muted);font-family:var(--font-mono);font-size:.62rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
 .dashboard-page:has(.disk-charts) .disk-folder-ranking__columns span:last-child{text-align:right}
