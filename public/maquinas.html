@@ -59,45 +59,31 @@
       </div>
     </aside>
     <main class="dashboard-main">
-      <header class="dashboard-header">
+      <header class="dashboard-header machine-header">
         <div class="dashboard-header__host">
           <p class="mono-label">Configurações</p>
-          <h1>Cadastro de Máquinas</h1>
-          <p>Gerencie as máquinas monitoradas pela sua empresa.</p>
+          <h1>Máquinas</h1>
+          <p>Gerencie servidores monitorados, limites de alerta e notificações da empresa.</p>
         </div>
-      </header>
-      <section class="panel machine-form-panel slack-panel">
-        <div class="panel__head">
-          <h2 class="panel__title">Nova máquina</h2>
-          <button class="btn btn--filled" type="button" id="toggle-form" aria-expanded="false">
+        <div class="machine-header__actions">
+          <button class="btn btn--secondary" type="button" id="open-slack-dialog">
+            Alertas Slack
+          </button>
+          <button class="btn btn--filled" type="button" id="toggle-form">
             Cadastrar máquina
           </button>
         </div>
-        <form id="machine-form" hidden>
-          <input type="hidden" name="id" />
-          <div class="machine-fields">
-            <label>Hostname<input name="hostname" maxlength="50" required /></label><label>Sistema operacional<input name="so" maxlength="50" required /></label><label>MAC Address<input name="macAddress" maxlength="17" required /></label>
-          </div>
-          <fieldset>
-            <legend>Componentes monitorados</legend>
-            <div id="component-options" class="component-options">
-              Carregando componentes...
-            </div>
-          </fieldset>
-          <div class="machine-actions">
-            <button class="btn btn--filled" type="submit">
-              Salvar máquina</button><button class="btn btn--secondary" type="button" id="cancel-form">
-              Cancelar
-            </button>
-          </div>
-        </form>
-        <p class="form-feedback" data-feedback></p>
-      </section>
+      </header>
+
       <section class="panel">
-        <div class="panel__head">
-          <h2 class="panel__title">Máquinas cadastradas</h2>
-          <span class="panel__meta" id="machine-count">—</span>
+        <div class="panel__head machine-list-head">
+          <div>
+            <h2 class="panel__title">Máquinas cadastradas</h2>
+            <span class="panel__meta" id="machine-count">—</span>
+          </div>
+          <input type="search" id="machine-search" class="machine-search" placeholder="Filtrar por hostname ou MAC..." aria-label="Filtrar máquinas" />
         </div>
+        <p class="form-feedback" data-feedback></p>
         <div class="machine-table-wrap">
           <table class="machine-table">
             <thead>
@@ -106,7 +92,7 @@
                 <th>MAC Address</th>
                 <th>Sistema</th>
                 <th>Componentes</th>
-                <th>Disponibilidade</th>
+                <th>Status</th>
                 <th>Ações</th>
               </tr>
             </thead>
@@ -118,21 +104,56 @@
           </table>
         </div>
       </section>
-      <section class="panel discretizacao-panel" aria-labelledby="discretizacao-title">
-        <div class="panel__head">
-          <h2 class="panel__title" id="discretizacao-title">Discretização</h2>
-          <span class="panel__meta">Limites por componente</span>
+
+      <dialog class="discretizacao-dialog machine-dialog" id="machine-dialog" aria-labelledby="machine-form-title">
+        <div class="discretizacao-dialog__content">
+          <div class="dialog-head">
+            <div>
+              <p class="mono-label">CADASTRO</p>
+              <h2 class="discretizacao-dialog__title" id="machine-form-title">Nova máquina</h2>
+            </div>
+            <button class="btn btn--secondary" type="button" id="cancel-form">Fechar</button>
+          </div>
+          <form id="machine-form" class="dialog-form">
+            <input type="hidden" name="id" />
+            <div class="machine-fields">
+              <label>Hostname<input name="hostname" maxlength="50" required /></label>
+              <label>Sistema operacional<input name="so" maxlength="50" required /></label>
+              <label>MAC Address<input name="macAddress" maxlength="17" required /></label>
+            </div>
+            <fieldset class="dialog-fieldset">
+              <legend>Componentes monitorados</legend>
+              <div id="component-options" class="component-options">
+                Carregando componentes...
+              </div>
+            </fieldset>
+            <p class="dialog-hint">Novas máquinas iniciam automaticamente com limites padrão de 80% (Alerta) e 90% (Crítico).</p>
+            <p class="form-feedback" data-form-feedback></p>
+            <div class="discretizacao-dialog__actions">
+              <button class="btn btn--secondary" type="button" id="cancel-form-footer">Cancelar</button>
+              <button class="btn btn--filled" type="submit">Salvar máquina</button>
+            </div>
+          </form>
         </div>
-        <p class="discretizacao-description">Configure limites percentuais de alerta e crítico para cada componente monitorado. O coletor atual só consome sua configuração global; estes limites individuais ainda não são lidos por ele.</p>
-        <label class="discretizacao-machine-label" for="discretizacao-machine">Máquina</label>
-        <select id="discretizacao-machine" class="discretizacao-machine-select" disabled>
-          <option value="">Selecione uma máquina</option>
-        </select>
-        <p class="form-feedback discretizacao-feedback" data-discretizacao-feedback aria-live="polite"></p>
-        <div id="discretizacao-content" class="discretizacao-content" aria-live="polite">
-          <p>Selecione uma máquina para consultar seus componentes.</p>
+      </dialog>
+
+      <dialog class="discretizacao-dialog machine-dialog machine-dialog--wide" id="limites-dialog" aria-labelledby="discretizacao-title">
+        <div class="discretizacao-dialog__content">
+          <div class="dialog-head">
+            <div>
+              <p class="mono-label">DISCRETIZAÇÃO</p>
+              <h2 class="discretizacao-dialog__title" id="discretizacao-title">Limites de alerta</h2>
+              <p class="discretizacao-description" id="discretizacao-subtitle">Ajuste os percentuais de alerta e crítico lidos pelos coletores.</p>
+            </div>
+            <button class="btn btn--secondary" type="button" id="close-limites-dialog">Fechar</button>
+          </div>
+          <p class="form-feedback discretizacao-feedback" data-discretizacao-feedback aria-live="polite"></p>
+          <div id="discretizacao-content" class="discretizacao-content" aria-live="polite">
+            <p>Carregando componentes...</p>
+          </div>
         </div>
-      </section>
+      </dialog>
+
       <dialog class="discretizacao-dialog" id="discretizacao-reset-dialog" aria-labelledby="discretizacao-reset-title" aria-describedby="discretizacao-reset-description">
         <div class="discretizacao-dialog__content">
           <p class="mono-label">CONFIRMAÇÃO</p>
@@ -144,45 +165,52 @@
           </div>
         </div>
       </dialog>
-      <section class="panel machine-form-panel slack-panel">
-        <div class="panel__head">
-          <h2 class="panel__title">Notificações no Slack</h2>
+
+      <dialog class="discretizacao-dialog machine-dialog" id="slack-dialog" aria-labelledby="slack-dialog-title">
+        <div class="discretizacao-dialog__content">
+          <div class="dialog-head">
+            <div>
+              <p class="mono-label">NOTIFICAÇÕES</p>
+              <h2 class="discretizacao-dialog__title" id="slack-dialog-title">Alertas no Slack</h2>
+            </div>
+            <button class="btn btn--secondary" type="button" id="close-slack-dialog">Fechar</button>
+          </div>
+          <form id="slack-form" class="dialog-form">
+            <label class="slack-toggle">
+              <input type="checkbox" name="ativo" checked />
+              Ativar alertas no Slack para esta empresa
+            </label>
+            <div class="machine-fields machine-fields--two">
+              <label>
+                Canal do Slack
+                <input type="text" name="canal" placeholder="#alertas-criticos" required />
+              </label>
+              <label>
+                Modo de envio
+                <select name="modo">
+                  <option value="CONFIGURADO">Configurado (Anti-fadiga)</option>
+                  <option value="TUDO">Receber tudo (toda captura)</option>
+                </select>
+              </label>
+              <label>
+                Nível mínimo
+                <select name="nivel_minimo">
+                  <option value="ALERTA">Alerta (80%+)</option>
+                  <option value="CRITICO">Somente Crítico (90%+)</option>
+                </select>
+              </label>
+              <label>
+                Repetir aviso a cada (min)
+                <input type="number" name="cooldown_min" min="0" max="1440" value="60" required />
+              </label>
+            </div>
+            <p class="form-feedback" data-slack-feedback></p>
+            <div class="discretizacao-dialog__actions">
+              <button class="btn btn--filled" type="submit">Salvar preferências</button>
+            </div>
+          </form>
         </div>
-        <form id="slack-form">
-          <label class="slack-toggle">
-            <input type="checkbox" name="ativo" checked />
-            Ativar alertas no Slack
-          </label>
-          <div class="machine-fields">
-            <label>
-              Canal do Slack
-              <input type="text" name="canal" placeholder="#alertas-criticos" required />
-            </label>
-            <label>
-              Modo de envio
-              <select name="modo">
-                <option value="CONFIGURADO">Configurado (Anti-fadiga)</option>
-                <option value="TUDO">Receber tudo (toda captura)</option>
-              </select>
-            </label>
-            <label>
-              Nível mínimo
-              <select name="nivel_minimo">
-                <option value="ALERTA">Alerta (80%+)</option>
-                <option value="CRITICO">Somente Crítico (90%+)</option>
-              </select>
-            </label>
-            <label>
-              Repetir aviso a cada (min)
-              <input type="number" name="cooldown_min" min="0" max="1440" value="60" required />
-            </label>
-          </div>
-          <div class="machine-actions">
-            <button class="btn btn--filled" type="submit">Salvar preferências</button>
-          </div>
-        </form>
-        <p class="form-feedback" data-slack-feedback></p>
-      </section>
+      </dialog>
     </main>
   </div>
 </body>
