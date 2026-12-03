@@ -164,6 +164,7 @@ function deletar(idMaquina, empresaId) {
             [idMaquina]
         );
         await executar("DELETE FROM configuracao_maquina WHERE maquina_captura_id = ?", [idMaquina]);
+        await executar("DELETE FROM previsao_recurso WHERE maquina_id = ?", [idMaquina]);
         await executar("DELETE FROM maquina WHERE id = ? AND fkEmpresa = ?", [idMaquina, empresaId]);
         return { modo: "excluida" };
     });
