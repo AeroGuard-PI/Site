@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151c26">
+  <meta name="color-scheme" content="dark">
+  <title>Análise Preditiva | AeroGuard</title>
+  <link rel="icon" href="assets/brand/aeroguard-vertical.svg" type="image/svg+xml">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+  <link rel="stylesheet" href="css/analise-preditiva.css">
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js" defer></script>
+  <script src="js/auth.js" defer></script>
+  <script src="js/analise-preditiva.js" defer></script>
+</head>
+
+<body class="dashboard-page">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-library" aria-hidden="true">
+    <symbol id="i-server" viewBox="0 0 24 24">
+      <rect x="3" y="3" width="18" height="7" rx="2" />
+      <rect x="3" y="14" width="18" height="7" rx="2" />
+      <path d="M7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6" />
+    </symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.01A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z" />
+    </symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24">
+      <rect x="5" y="5" width="14" height="14" rx="2" />
+      <path d="M9 9h6v6H9zM9 1v4m6-4v4M9 19v4M15 19v4M1 9h4m-4 6h4m14-6h4m-4 6h4" />
+    </symbol>
+    <symbol id="i-trending-up" viewBox="0 0 24 24">
+      <path d="m22 7-8.5 8.5-5-5L2 17" />
+      <path d="M16 7h6v6" />
+    </symbol>
+    <symbol id="i-user-plus" viewBox="0 0 24 24">
+      <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+      <circle cx="8.5" cy="7" r="4" />
+      <path d="M20 8v6M23 11h-6" />
+    </symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24">
+      <path d="m9 18 6-6-6-6" />
+    </symbol>
+    <symbol id="i-help" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+      <path d="M12 17h.01" />
+    </symbol>
+  </svg>
+
+  <div class="dashboard-layout">
+    <aside class="dash__sidebar" id="menu-lateral" aria-label="Menu principal">
+      <div class="sidebar__top">
+        <a class="dashboard-brand" href="index.html" aria-label="AeroGuard, página inicial">
+          <img src="assets/brand/aeroguard-vertical.svg" alt="AeroGuard" width="887" height="887">
+        </a>
+        <span class="dash__espacador" aria-hidden="true"></span>
+        <nav class="dashboard-nav" aria-label="Navegação da dashboard">
+          <a href="dashboard.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-server" /></svg><span>Visão Geral</span></a>
+          <a href="maquinas.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-settings" /></svg><span>Máquinas</span></a>
+          <a href="cpu.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-cpu" /></svg><span>Análise de CPU</span></a>
+          <a href="analise-preditiva.html" class="dash__nav-item is-active" aria-current="page"><svg class="icon icon--20" aria-hidden="true"><use href="#i-trending-up" /></svg><span>Análise Preditiva</span></a>
+          <a href="cadastro-funcionarios.html" class="dash__nav-item" data-admin-only hidden><svg class="icon icon--20" aria-hidden="true"><use href="#i-user-plus" /></svg><span>Usuários</span></a>
+        </nav>
+      </div>
+
+      <div class="sidebar__bottom">
+        <span class="dash__espacador" aria-hidden="true"></span>
+        <div class="sidebar-user">
+          <div class="sidebar-user__info">
+            <span class="sidebar-user__role">Logado como:</span>
+            <span class="sidebar-user__name" data-user-name>Usuário</span>
+          </div>
+        </div>
+        <a href="index.html" class="btn btn--secondary btn--logout">Sair</a>
+        <p>© AeroGuard - 2026</p>
+      </div>
+    </aside>
+
+    <main class="dashboard-main insights-main" id="conteudo">
+      <header class="dashboard-header">
+        <div class="dashboard-header__host">
+          <p class="mono-label">Previsão de Capacidade</p>
+          <h1>Análise Preditiva</h1>
+          <p>Acompanhe a tendência de uso da frota e veja em quanto tempo cada servidor pode atingir o limite.</p>
+        </div>
+        <button class="btn preditiva-export-btn" id="export-report" type="button" disabled>Exportar relatório</button>
+      </header>
+
+      <section class="dashboard-servers insights-machine-selector" aria-label="Seleção de servidor">
+        <div class="grid panel panel--wide">
+          <div class="content">
+            <p class="mono-label">Servidor selecionado:</p>
+            <h2 class="dash__host" data-selected-host>Carregando servidor...</h2>
+          </div>
+          <select id="machine-select" aria-label="Selecionar servidor">
+            <option value="">Carregando servidores...</option>
+          </select>
+        </div>
+      </section>
+
+      <div class="dashboard-grid dashboard-grid--primary">
+        <section class="panel panel--wide insights-chart-panel" aria-labelledby="grafico-titulo">
+          <div class="panel__head">
+            <h2 class="panel__title" id="grafico-titulo">Uso recente e previsão (próximas 2h)</h2>
+            <div class="segmented" role="group" aria-label="Selecionar componente do gráfico">
+              <button type="button" data-comp-tab="Memória" class="is-active" aria-pressed="true">Memória</button>
+              <button type="button" data-comp-tab="CPU" aria-pressed="false">CPU</button>
+              <button type="button" data-comp-tab="Disco" aria-pressed="false">Disco</button>
+            </div>
+          </div>
+          <div class="legend" aria-label="Legenda do gráfico">
+            <span><i class="legend__swatch legend__swatch--cpu" aria-hidden="true"></i>Uso real (passado)</span>
+            <span><i class="legend__swatch insights-swatch--projecao" aria-hidden="true"></i>Previsão (próximas 2h)</span>
+            <span><i class="legend__swatch insights-swatch--limite" aria-hidden="true"></i><span id="legend-limite">Limite de alerta (80%)</span></span>
+            <span class="panel__meta insights-chart-meta" id="chart-subtitulo">-</span>
+          </div>
+          <div class="timeseries">
+            <canvas id="insights-chart" role="img" aria-label="Gráfico de uso recente e previsão para as próximas 2 horas"></canvas>
+          </div>
+          <p class="insights-chart-feedback" id="chart-feedback">Carregando dados do gráfico...</p>
+          <p class="insights-chart-disclaimer">Nota: projeções e prazos são estimativas baseadas no histórico recente e podem variar conforme a carga real do servidor.</p>
+        </section>
+
+        <section class="panel insights-fleet-panel" aria-labelledby="ranking-titulo">
+          <div class="panel__head insights-fleet-head">
+            <h2 class="panel__title" id="ranking-titulo">Previsão da Frota (+2h)</h2>
+            <span class="panel__meta" id="ranking-meta">-</span>
+          </div>
+          <ul class="servers insights-servers" id="fleet-list">
+            <li class="text-muted">Carregando servidores...</li>
+          </ul>
+          <div class="insights-pagination" id="fleet-pagination" hidden>
+            <span class="panel__meta" id="fleet-page-info">-</span>
+            <div class="insights-pagination__actions">
+              <button type="button" class="btn btn--secondary insights-page-btn" id="btn-fleet-prev" aria-label="Página anterior da frota">Anterior</button>
+              <button type="button" class="btn btn--secondary insights-page-btn" id="btn-fleet-next" aria-label="Próxima página da frota">Próxima</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="dashboard-grid dashboard-grid--secondary">
+        <section class="panel panel--wide insights-diagnostico-panel" aria-labelledby="diagnostico-titulo">
+          <div class="panel__head">
+            <h2 class="panel__title" id="diagnostico-titulo">Diagnóstico e ação</h2>
+            <span class="badge badge--neutral" id="selected-status">-</span>
+          </div>
+          <ul class="alerts" id="diagnostico-lista">
+            <li class="text-muted">Carregando avaliação da frota...</li>
+          </ul>
+          <div class="insights-slack-actions">
+            <button type="button" class="btn btn--filled" id="btn-slack" disabled>Acionar Equipe no Slack</button>
+            <span class="panel__meta insights-slack-feedback" id="slack-feedback" aria-live="polite"></span>
+          </div>
+        </section>
+
+        <section class="panel insights2-health-panel" aria-labelledby="saude-card-titulo">
+          <div class="panel__head">
+            <h2 class="panel__title" id="saude-card-titulo">Saúde do servidor</h2>
+            <button type="button" class="btn btn--secondary insights2-help-btn" id="btn-legenda" aria-label="Como calculamos a nota de saúde">
+              <svg class="icon icon--16" aria-hidden="true"><use href="#i-help" /></svg>
+              <span>Como calculamos</span>
+            </button>
+          </div>
+          <p class="insights2-health-sub" id="saude-card-sub">Nota geral da máquina (CPU, RAM e Disco)</p>
+
+          <div class="insights2-gauge-box">
+            <div class="insights2-gauge-wrap">
+              <svg class="insights2-gauge" viewBox="0 0 220 128" role="img" aria-label="Velocímetro de saúde do servidor de 0 a 100">
+                <path class="insights2-gauge__track" d="M 26 110 A 84 84 0 0 1 194 110" />
+                <path
+                  class="insights2-gauge__fill insights2-gauge__fill--neutral"
+                  id="gauge-arc"
+                  d="M 26 110 A 84 84 0 0 1 194 110"
+                  stroke-dasharray="263.89"
+                  stroke-dashoffset="263.89" />
+              </svg>
+              <div class="insights2-gauge__center">
+                <strong class="insights2-gauge__score" id="gauge-score">--</strong>
+                <span class="insights2-gauge__max">/100</span>
+              </div>
+            </div>
+            <div class="insights2-gauge-meta">
+              <span class="badge badge--neutral" id="gauge-badge">Carregando</span>
+              <span class="panel__meta" id="saude-card-meta">Base 100 pts</span>
+            </div>
+          </div>
+
+          <ul class="insights2-breakdown" id="saude-breakdown" aria-label="Composição da nota geral do servidor">
+            <li class="insights2-bd-row" data-breakdown="CPU">
+              <span class="insights2-bd-name">CPU</span>
+              <span class="insights2-bd-detail" data-bd-detail="CPU">Aguardando leitura...</span>
+              <strong class="insights2-bd-pts insights2-bd-pts--neutral" data-bd-pts="CPU">--</strong>
+            </li>
+            <li class="insights2-bd-row" data-breakdown="Memória">
+              <span class="insights2-bd-name">RAM</span>
+              <span class="insights2-bd-detail" data-bd-detail="Memória">Aguardando leitura...</span>
+              <strong class="insights2-bd-pts insights2-bd-pts--neutral" data-bd-pts="Memória">--</strong>
+            </li>
+            <li class="insights2-bd-row" data-breakdown="Disco">
+              <span class="insights2-bd-name">Disco</span>
+              <span class="insights2-bd-detail" data-bd-detail="Disco">Aguardando leitura...</span>
+              <strong class="insights2-bd-pts insights2-bd-pts--neutral" data-bd-pts="Disco">--</strong>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <dialog class="discretizacao-dialog insights2-help-dialog" id="modal-legenda" aria-labelledby="help-dialog-title">
+    <div class="discretizacao-dialog__content">
+      <div class="insights2-help-dialog__head">
+        <div>
+          <p class="mono-label">Transparência do Modelo</p>
+          <h2 class="discretizacao-dialog__title" id="help-dialog-title">Como calculamos a Nota de Saúde (0 a 100)</h2>
+        </div>
+        <button type="button" class="btn btn--secondary insights2-help-close" id="btn-fechar-legenda">Fechar</button>
+      </div>
+
+      <p class="insights2-help-intro">
+        A nota avalia o <strong>servidor inteiro</strong> (somando os descontos de CPU, RAM e Disco a partir de <strong>100 pontos</strong>, travado em no mínimo 0). Faixas: <strong>80 a 100 Verde (Saudável)</strong>, <strong>51 a 79 Amarelo (Atenção)</strong>, <strong>0 a 50 Vermelho (Crítico)</strong> e <strong>-- (Sem sinal)</strong>.
+      </p>
+
+      <table class="insights2-rules-table">
+        <thead>
+          <tr>
+            <th>Critério (por recurso)</th>
+            <th>Condição</th>
+            <th>Desconto</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Uso atual extremo</td>
+            <td><code>&gt;= 90%</code></td>
+            <td><code>-60 pts</code></td>
+          </tr>
+          <tr>
+            <td>Uso atual em alerta</td>
+            <td><code>&gt;= 80%</code></td>
+            <td><code>-50 pts</code></td>
+          </tr>
+          <tr>
+            <td>Margem curta</td>
+            <td><code>&gt;= 70%</code></td>
+            <td><code>-25 pts</code></td>
+          </tr>
+          <tr>
+            <td>Previsão crítica</td>
+            <td><code>&lt; 80%</code> e chega a 80% em <code>&lt;= 2h</code></td>
+            <td><code>-25 pts</code></td>
+          </tr>
+          <tr>
+            <td>Tendência de alta</td>
+            <td><code>&lt; 80%</code> e chega a 80% em <code>2h a 8h</code></td>
+            <td><code>-10 pts</code></td>
+          </tr>
+          <tr>
+            <td>Piora pós-estouro</td>
+            <td><code>&gt;= 80%</code> e esgota 100% em <code>&lt;= 72h</code></td>
+            <td><code>-10 pts</code></td>
+          </tr>
+          <tr>
+            <td>Reincidência ITIL 24h</td>
+            <td><code>&gt;= 30 min</code> acima de 80% em 24h (servidor)</td>
+            <td><code>-10 pts</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+  <dialog class="discretizacao-dialog" id="report-dialog" aria-labelledby="report-dialog-title">
+    <div class="discretizacao-dialog__content">
+      <p class="mono-label">Relatório operacional</p>
+      <button class="report-close" type="button" data-close-report aria-label="Fechar">×</button>
+      <h2 class="discretizacao-dialog__title" id="report-dialog-title">Exportar relatório</h2>
+      <div class="report-context-grid report-context-card">
+        <div><b>Máquina</b><span id="report-machine"></span></div>
+        <div><b>Janela</b><span id="report-period">Últimas 3h + projeção 2h</span></div>
+        <div><b>Referência</b><span id="report-reference"></span></div>
+      </div>
+      <p class="report-method-title">Personalização</p>
+      <div class="report-custom-grid">
+        <label class="report-field" for="report-component">
+          <span>Componente no gráfico</span>
+          <select id="report-component">
+            <option value="TODOS">Todos (Memória, CPU e Disco)</option>
+            <option value="Memória">Memória</option>
+            <option value="CPU">CPU</option>
+            <option value="Disco">Disco</option>
+          </select>
+        </label>
+        <label class="report-check" for="report-include-fleet">
+          <input type="checkbox" id="report-include-fleet" checked>
+          <span>Incluir ranking da frota (+2h)</span>
+        </label>
+      </div>
+      <p class="report-method-title">Método de exportação</p>
+      <label class="report-option">
+        <span class="report-option-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 11v6m-3-3 3 3 3-3" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
+        <input type="radio" name="report-destination" value="download" checked>
+        <span><b>Baixar PDF</b><br>Salve o relatório no dispositivo.</span>
+      </label>
+      <label class="report-option">
+        <span class="report-option-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4m5-5a2 2 0 1 0 0-4 2 2 0 0 0 0 4m5 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4M9 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4m6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
+        <input type="radio" name="report-destination" value="slack">
+        <span><b>Enviar pelo Slack</b><br>Envie o PDF ao canal autorizado da empresa.</span>
+      </label>
+      <p id="report-feedback" role="status" aria-live="polite"></p>
+      <div class="discretizacao-dialog__actions">
+        <button class="btn btn--secondary" type="button" data-close-report>Cancelar</button>
+        <button class="btn btn--filled" type="button" id="download-report">Baixar PDF</button>
+      </div>
+    </div>
+  </dialog>
+</body>
+
+</html>

@@ -9,17 +9,19 @@ O backend CPU possui envio manual de PDF por `POST /relatorios/cpu/:maquinaId/sl
 ## Configuração privada
 
 1. Crie e instale um aplicativo Slack no workspace, com o escopo de bot `files:write`. Adicione o bot ao canal destinado à empresa. Use canais privados com membros autorizados quando os relatórios forem confidenciais.
-2. Configure as variáveis abaixo no `.env` local ou no ambiente/secret manager do container Node. O token deve ser do bot instalado naquele workspace. Não publique o token, não use variáveis públicas e não faça commit do `.env`.
+2. Configure `SLACK_BOT_TOKEN` no `.env` local ou no ambiente/secret manager do container Node. O token deve ser do bot instalado naquele workspace. Não publique o token, não use variáveis públicas e não faça commit do `.env`.
+3. Cadastre o ID do canal de PDFs em `configuracao_slack.canal_relatorios` para a empresa correta. Use o ID iniciado por C ou G, e não o nome `#canal`. O campo é opcional e exclusivo por empresa; `NULL` deixa o envio manual sem destino autorizado.
 
-```dotenv
-# Valores ilustrativos, não credenciais nem IDs reais.
-SLACK_BOT_TOKEN=
-SLACK_CHANNELS_JSON='{"2":{"channelId":"C00000002","channelName":"#alertas-criticos"},"3":{"channelId":"C00000003","channelName":"#outra-empresa"}}'
+```sql
+-- Exemplo: confirme a empresa antes de atualizar sua configuração existente.
+UPDATE configuracao_slack
+SET canal_relatorios = 'C00000002'
+WHERE empresa_id = 2;
 ```
 
-As chaves do JSON são IDs reais de empresas; `channelId` identifica o canal Slack (C ou G) e `channelName` é um alias opcional, apenas informativo. Um canal ID não pode ser autorizado para duas empresas. Mapa inválido, token ausente ou empresa sem destino autorizado bloqueiam somente o envio Slack.
+Se a empresa ainda não possuir configuração, cadastre uma linha com `ativo = 0` e o canal de relatórios, preservando os valores padrão dos alertas até que sejam configurados. Instâncias existentes precisam receber o novo campo antes de ativar esta versão do serviço.
 
-O cadastro de preferências `GET/PUT /empresas/slack/:id` permanece intacto e independente dos relatórios. O envio manual não consulta `configuracao_slack`, nem depende de `ativo`, `canal`, `modo`, `nivel_minimo` ou `cooldown_min`. A sessão assinada determina a empresa e a máquina; o mapa privado determina o destino. A proteção das rotas legadas de alertas continua sendo uma pendência de segurança antes de produção.
+O campo `canal` continua sendo usado pelos coletores. O envio manual consulta somente `canal_relatorios`, sem depender de `ativo`, `modo`, `nivel_minimo` ou `cooldown_min`. A sessão assinada determina a empresa e a máquina; o banco determina o destino. O cadastro legado `GET/PUT /empresas/slack/:id` continua tratando somente preferências de alertas e não altera o canal de relatórios. A proteção dessas rotas legadas permanece uma pendência antes de produção.
 
 ## Contrato HTTP
 
@@ -54,4 +56,4 @@ Referências oficiais: [getUploadURLExternal](https://docs.slack.dev/reference/m
 
 ## Limitações e próximas etapas
 
-Um único token atende canais autorizados dentro do workspace do bot; workspaces independentes exigem futura configuração de credenciais por empresa. Bloqueios são locais a um processo Node. Não há retry ou deduplicação persistente; novas requisições depois da conclusão podem gerar novo envio. A Etapa 4A não altera o modal, schema MySQL, instalação Docker ou preferências legadas. Testes HTTP usam a geração real de PDF, models simulados e chamadas Slack simuladas; o envio real será validado somente após configurar o aplicativo.
+Um único token atende canais autorizados dentro do workspace do bot; workspaces independentes exigem futura configuração de credenciais por empresa. Bloqueios são locais a um processo Node. Não há retry ou deduplicação persistente; novas requisições depois da conclusão podem gerar novo envio. Esta configuração acrescenta somente `canal_relatorios` à tabela existente; não cria serviço, tabela ou tela. O instalador deve fornecer o token e o segredo de sessão, sem um mapa de canais no ambiente. Testes HTTP usam a geração real de PDF, models simulados e chamadas Slack simuladas; o envio real será validado somente após configurar o aplicativo.

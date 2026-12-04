@@ -41,4 +41,4 @@ Monte um payload conforme o Schema v1 e chame `generateReportPdf(payload)`. O re
 
 ## Envio Slack
 
-`POST /relatorios/cpu/:maquinaId/slack` usa os mesmos filtros e corpo do POST de download. Configure `SLACK_BOT_TOKEN` e `SLACK_CHANNELS_JSON` exclusivamente no backend, com escopo `files:write` e canais autorizados por empresa. O envio manual é independente da configuração de alertas na página Máquinas. Sem configuração, o download permanece funcional. Consulte [Integração Slack](docs/report-system/05-integracao-slack.md) para formato do mapa, segurança, erros, limitações e etapas de ativação.
+`POST /relatorios/cpu/:maquinaId/slack` usa os mesmos filtros e corpo do POST de download. Configure apenas `SLACK_BOT_TOKEN` no ambiente privado do backend, com escopo `files:write`. O ID do canal de PDFs fica em `configuracao_slack.canal_relatorios`, por empresa. O envio manual é independente da configuração de alertas na página Máquinas. Sem configuração, o download permanece funcional. Consulte [Integração Slack](docs/report-system/05-integracao-slack.md) para configuração do canal, segurança, erros, limitações e etapas de ativação.

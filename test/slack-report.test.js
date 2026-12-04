@@ -15,7 +15,7 @@ const canal = 'C00000002';
 const outroCanal = 'C00000003';
 const fileId = 'F123ABC456';
 const uploadUrl = 'https://files.slack.com/upload/v1/URL-FICTICIA';
-const mapa = JSON.stringify({ 2: { channelId: canal, channelName: '#alertas-criticos' }, 3: { channelId: outroCanal, channelName: '#outra-empresa' } });
+const destinos = new Map([[2, canal], [3, outroCanal]]);
 const args = { empresaId: 2, canal, pdf: Buffer.from('%PDF-ficticio'), filename: 'relatorio-cpu.pdf', title: 'Relatório de CPU — AeroGuard' };
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers });
 const ticket = () => json({ ok: true, upload_url: uploadUrl, file_id: fileId });
@@ -23,10 +23,15 @@ const completo = () => json({ ok: true, files: [{ id: fileId }] });
 const sucesso = [ticket, () => new Response('OK'), completo];
 
 function configurar(t, values = {}) {
-    const vars = { SLACK_BOT_TOKEN: token, SLACK_CHANNELS_JSON: mapa, ...values };
+    const consulta = t.mock.method(companies, 'buscarCanalRelatorios', async empresaId => {
+        const destino = destinos.get(Number(empresaId));
+        return destino ? [{ canal_relatorios: destino }] : [];
+    });
+    const vars = { SLACK_BOT_TOKEN: token, ...values };
     const old = Object.fromEntries(Object.keys(vars).map(k => [k, process.env[k]]));
     for (const [k, v] of Object.entries(vars)) v === undefined ? delete process.env[k] : process.env[k] = v;
     t.after(() => { for (const [k, v] of Object.entries(old)) v === undefined ? delete process.env[k] : process.env[k] = v; });
+    return consulta;
 }
 function mock(steps = sucesso) {
     const calls = [];
@@ -38,22 +43,42 @@ function mock(steps = sucesso) {
     } };
 }
 
-test('Slack resolve destino por empresa sem depender dos alertas', async t => {
-    configurar(t);
-    assert.equal(slack.resolverDestino(2), canal);
-    assert.equal(slack.resolverDestino(3), outroCanal);
-    assert.throws(() => slack.resolverDestino(9), { code: 'SLACK_CHANNEL_DENIED' });
+test('Slack resolve o canal de PDFs no banco por empresa, sem usar o mapa no ambiente', async t => {
+    const consulta = configurar(t, { SLACK_CHANNELS_JSON: JSON.stringify({ 2: { channelId: outroCanal } }) });
+    assert.equal(await slack.resolverDestino(2), canal);
+    assert.equal(await slack.resolverDestino(3), outroCanal);
+    await assert.rejects(slack.resolverDestino(9), { code: 'SLACK_CHANNEL_DENIED' });
+    assert.deepEqual(consulta.mock.calls.map(call => call.arguments), [[2], [3], [9]]);
     const m = mock();
     await assert.rejects(slack.enviar({ ...args, canal: outroCanal }, m), { code: 'SLACK_CHANNEL_DENIED' });
     assert.equal(m.calls.length, 0);
 });
 
-test('Slack recusa mapa inválido, canal compartilhado entre empresas ou token ausente', t => {
-    configurar(t);
-    for (const value of ['{', 'null', '[]', '{"2":{"channelId":"https://example.com"}}', JSON.stringify({ 2: { channelId: canal }, 3: { channelId: canal } })]) {
-        assert.throws(() => slack.resolverDestino(2, { SLACK_BOT_TOKEN: token, SLACK_CHANNELS_JSON: value }), { code: 'SLACK_NOT_CONFIGURED' });
+test('Slack não usa o canal de alertas quando o canal de PDFs está ausente', async t => {
+    const consulta = configurar(t);
+    for (const value of [null, '']) {
+        consulta.mock.mockImplementation(async () => [{ ativo: 1, canal: outroCanal, canal_relatorios: value }]);
+        await assert.rejects(slack.resolverDestino(2), { code: 'SLACK_CHANNEL_DENIED' });
     }
-    assert.throws(() => slack.resolverDestino(2, { SLACK_CHANNELS_JSON: mapa }), { code: 'SLACK_NOT_CONFIGURED' });
+    consulta.mock.mockImplementation(async () => [{ ativo: 0, canal: outroCanal, canal_relatorios: canal }]);
+    assert.equal(await slack.resolverDestino(2), canal);
+});
+
+test('Slack recusa destino inválido, consulta indisponível ou token ausente', async t => {
+    const consulta = configurar(t);
+    for (const value of ['#relatorios', 'https://example.com', 123]) {
+        consulta.mock.mockImplementation(async () => [{ canal_relatorios: value }]);
+        await assert.rejects(slack.resolverDestino(2), { code: 'SLACK_NOT_CONFIGURED' });
+    }
+    consulta.mock.mockImplementation(async () => { throw new Error('Detalhes privados do banco'); });
+    await assert.rejects(slack.resolverDestino(2), { code: 'SLACK_NOT_CONFIGURED' });
+    for (const id of [0, -1, '2 OR 1=1']) {
+        await assert.rejects(slack.resolverDestino(id), { code: 'SLACK_CHANNEL_DENIED' });
+    }
+    const antes = consulta.mock.callCount();
+    delete process.env.SLACK_BOT_TOKEN;
+    await assert.rejects(slack.resolverDestino(2), { code: 'SLACK_NOT_CONFIGURED' });
+    assert.equal(consulta.mock.callCount(), antes);
 });
 
 test('Slack upload completo usa bytes originais, autorização apenas nas APIs e destino privado', async t => {
@@ -158,20 +183,30 @@ test('Slack sem token ou com PDF inválido não chama API', async t => {
 });
 
 test('rota Slack HTTP: sessão, isolamento, filtros, PDF real, concorrência, erros e download sem configuração', async t => {
-    configurar(t);
+    const consulta = configurar(t);
     const fim = new Date(Date.now() - 60000), inicio = new Date(+fim - 3600000);
     const serie = Array.from({ length: 720 }, (_, i) => ({ id: i + 1, maquina_id: 7, data_hora: new Date(+inicio + i * 5000), valor: i >= 120 && i < 240 ? 95 : 40 }));
-    let calls = 0, lookups = 0, payloads = [], aud = [];
+    let calls = 0, lookups = 0, payloads = [], aud = [], destino = canal, trocarDestino = false;
     const restore = [];
     function substituir(obj, key, fn) { const old = obj[key]; restore.push(() => obj[key] = old); obj[key] = fn; }
     t.after(() => restore.reverse().forEach(fn => fn()));
     substituir(machines, 'buscarPorId', async (id, emp) => id === 7 && emp === 2 ? [{ id: 7, hostname: 'srv-teste' }] : []);
     substituir(users, 'identificarEmissor', async (id, emp) => { assert.equal(id, 1); assert.equal(emp, 2); return [{ id: 1, nome: 'Emissor', empresaId: 2, empresaNome: 'Empresa teste' }]; });
-    substituir(companies, 'buscarConfigSlack', async () => { lookups++; throw new Error('Relatórios não devem consultar alertas'); });
+    substituir(companies, 'buscarConfigSlack', async () => { throw new Error('Relatórios não devem consultar alertas'); });
+    consulta.mock.mockImplementation(async empresaId => {
+        lookups++;
+        assert.equal(empresaId, 2);
+        return destino ? [{ canal_relatorios: destino }] : [];
+    });
     substituir(monitor, 'serieCpu', async (emp, id, a, b) => { calls++; assert.equal(emp, 2); assert.equal(id, 7); assert.ok((+a === +inicio && +b === +fim) || (+a === +inicio - 3600000 && +b === +inicio)); return +b === +fim ? serie : []; });
     substituir(monitor, 'limitesCpu', async () => [{ nivel_alerta: 'ALERTA', limite: 80 }, { nivel_alerta: 'CRÍTICO', limite: 90 }]);
     const gerarReal = pdf.generateReportPdf;
-    substituir(pdf, 'generateReportPdf', async payload => { payloads.push(payload); return gerarReal(payload); });
+    substituir(pdf, 'generateReportPdf', async payload => {
+        payloads.push(payload);
+        const buffer = await gerarReal(payload);
+        if (trocarDestino) destino = outroCanal;
+        return buffer;
+    });
     substituir(console, 'info', (...values) => aud.push(values));
     const httpFetch = globalThis.fetch;
     let m = mock();
@@ -191,9 +226,9 @@ test('rota Slack HTTP: sessão, isolamento, filtros, PDF real, concorrência, er
     assert.equal((await post('7/slack', body, true, '2h')).status, 400);
     assert.equal((await post('7/slack', {})).status, 400);
     assert.equal(lookups, 0);
-    process.env.SLACK_CHANNELS_JSON = '{}';
+    destino = null;
     assert.equal((await post()).status, 403);
-    process.env.SLACK_CHANNELS_JSON = mapa;
+    destino = canal;
     delete process.env.SLACK_BOT_TOKEN;
     assert.equal((await post()).status, 503);
     assert.equal(calls, 0); assert.equal(payloads.length, 0); assert.equal(m.calls.length, 0);
@@ -202,7 +237,8 @@ test('rota Slack HTTP: sessão, isolamento, filtros, PDF real, concorrência, er
     assert.equal(Buffer.from(await dl.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
     assert.equal(lookups, lookupsBeforeDownload);
     process.env.SLACK_BOT_TOKEN = token;
-    const response = await post(); assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
+    const antesDoEnvio = lookups;
+    const response = await post(); assert.equal(lookups, antesDoEnvio + 2); assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { mensagem: 'Relatório enviado pelo Slack.' });
     assert.equal(m.calls[1].body.subarray(0, 5).toString(), '%PDF-');
     assert.equal(JSON.parse(m.calls[2].body).channel_id, canal);
@@ -227,5 +263,10 @@ test('rota Slack HTTP: sessão, isolamento, filtros, PDF real, concorrência, er
     m = mock(); assert.equal((await post()).status, 200);
     assert.ok(aud.some(a => a[1].resultado === 'sucesso'));
     assert.ok(aud.some(a => a[1].resultado === 'falha'));
-    assert.equal(lookups, 0);
+    m = mock();
+    trocarDestino = true;
+    const alterado = await post();
+    assert.equal(alterado.status, 403);
+    assert.equal((await alterado.json()).codigo, 'SLACK_CHANNEL_DENIED');
+    assert.equal(m.calls.length, 0);
 });

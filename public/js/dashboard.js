@@ -117,7 +117,7 @@
     try {
       const parametros = new URLSearchParams({ periodo });
       if (maquinaSolicitada) parametros.set("maquinaId", maquinaSolicitada);
-      const resposta = await fetch(`/monitoramento/dashboard/${encodeURIComponent(empresaId)}?${parametros}`);
+      const resposta = await fetch(`/monitoramento/dashboard/${encodeURIComponent(empresaId)}?${parametros}`, { signal: AbortSignal.timeout(10000) });
       const dados = await resposta.json();
       if (!resposta.ok) throw new Error(dados.mensagem || "Não foi possível carregar os dados.");
       preencherMaquinas(dados.maquinas);

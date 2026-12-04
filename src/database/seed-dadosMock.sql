@@ -22,6 +22,9 @@ INSERT INTO empresa (cnpj, razao_social, codigoIATA, codigoAutenticacao, fkLocal
 VALUES ('60872504000123', 'Aeroporto de Congonhas', 'CGH', 'A0002', @local_cgh);
 SET @cgh = LAST_INSERT_ID();
 
+INSERT INTO configuracao_slack (empresa_id, ativo, canal_relatorios)
+VALUES (@gru, 0, 'C0CN232E2K0');
+
 INSERT INTO usuario (nome, telefone, email, cpf, senha, empresa_id, cargo_id) VALUES
 ('João Silva', '11982273526', 'joao.silva@email.com', '38433829392', 'SenhaSegura123', @gru, @analista),
 ('Maria Oliveira', '11977665544', 'maria.oliveira@email.com', '12345678901', 'SenhaSegura456', @cgh, @tecnico),
