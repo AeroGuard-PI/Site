@@ -40,7 +40,7 @@
           <a href="dashboard.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-server"/></svg><span>Visão Geral</span></a>
           <a href="maquinas.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-settings"/></svg><span>Máquinas</span></a>
           <a href="cpu.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-cpu"/></svg><span>Análise de CPU</span></a>
-          <a href="memoria.html" class="dash__nav-item is-active" aria-current="page"><svg class="icon icon--20" aria-hidden="true"><use href="#i-memory"/></svg><span>Eficiência de RAM</span></a>
+          <a href="memoria.html" class="dash__nav-item is-active" aria-current="page"><svg class="icon icon--20" aria-hidden="true"><use href="#i-memory"/></svg><span>Análise de RAM</span></a>
           <a href="cadastro-funcionarios.html" class="dash__nav-item" data-admin-only hidden><svg class="icon icon--20" aria-hidden="true"><use href="#i-user-plus"/></svg><span>Usuários</span></a>
         </nav>
       </div>
@@ -57,6 +57,10 @@
           <p class="mono-label">Monitoramento</p>
           <h1>Eficiência e Dimensionamento de Memória RAM</h1>
           <p>Analise o uso de memória em relação à quantidade de processos ativos nas capturas históricas.</p>
+        </div>
+        <div class="memoria-header-actions">
+          <button class="btn memoria-export-btn" id="open-capacity-projection" type="button" aria-haspopup="dialog" aria-controls="capacity-projection-dialog">Projeção de capacidade</button>
+          <button class="btn memoria-export-btn" id="export-report" type="button" disabled>Exportar relatório</button>
         </div>
       </header>
 
@@ -127,39 +131,37 @@
         <section class="panel memoria-capacity-panel" aria-labelledby="capacity-chart-title">
           <div class="panel__head">
             <div class="memoria-capacity-title">
-              <h2 class="panel__title" id="capacity-chart-title">Divisão da capacidade de RAM</h2>
+              <h2 class="panel__title" id="capacity-chart-title">Tempo observado por faixa de RAM</h2>
               <span class="memoria-info-tooltip">
-                <button class="memoria-info-button" type="button" aria-label="Informações sobre os cálculos da capacidade" aria-describedby="capacity-calculation-tooltip">i</button>
+                <button class="memoria-info-button" type="button" aria-label="Informações sobre o tempo observado por faixa de RAM" aria-describedby="capacity-calculation-tooltip">i</button>
                 <span class="memoria-info-tooltip__content" id="capacity-calculation-tooltip" role="tooltip">
-                  <span>A distribuição é calculada com base no P95 histórico e no limite de alerta configurado.</span>
-                  <span>A margem de segurança corresponde ao espaço entre o P95 e o limite de alerta.</span>
-                  <span>A reserva acima do alerta corresponde somente à faixa restante entre o limite de alerta e 100%, descontada eventual utilização acima desse limite; não representa toda a memória ociosa do servidor.</span>
-                  <span>Os valores financeiros representam uma distribuição proporcional do custo mensal estimado da máquina, não cobranças individuais da AWS.</span>
+                  <span>O cálculo considera todas as capturas válidas de RAM do período selecionado e os limites de alerta e crítico configurados para a máquina.</span>
+                  <span>O tempo é contado somente entre capturas consecutivas dentro da cadência esperada; lacunas grandes sem coleta são desconsideradas.</span>
                 </span>
               </span>
             </div>
             <span class="panel__meta" id="capacity-total">Capacidade total: —</span>
           </div>
           <div class="memoria-capacity-rows" id="capacity-breakdown" aria-live="polite">
-            <div class="memoria-capacity-row" data-capacity-row="usage">
-              <div class="memoria-capacity-row__head"><span>Consumo efetivo (P95)</span><strong id="capacity-usage-percent">—</strong></div>
-              <div class="memoria-capacity-row__track" role="img" aria-label="Consumo efetivo pelo P95"><span class="memoria-capacity-row__fill memoria-capacity-row__fill--usage" id="capacity-usage-bar"></span></div>
-              <p class="memoria-capacity-row__detail" id="capacity-usage-detail">— GB | —/mês</p>
+              <div class="memoria-capacity-row" data-capacity-row="usage">
+              <div class="memoria-capacity-row__head"><span>Operação normal</span><strong id="capacity-usage-percent">—</strong></div>
+              <div class="memoria-capacity-row__track" role="img" aria-label="Tempo observado em operação normal"><span class="memoria-capacity-row__fill memoria-capacity-row__fill--usage" id="capacity-usage-bar"></span></div>
+              <p class="memoria-capacity-row__detail" id="capacity-usage-detail">—</p>
             </div>
             <div class="memoria-capacity-row" data-capacity-row="safety">
-              <div class="memoria-capacity-row__head"><span>Margem de segurança até <span id="capacity-alert-label">90</span>%</span><strong id="capacity-safety-percent">—</strong></div>
-              <div class="memoria-capacity-row__track" role="img" aria-label="Margem de segurança até o limite de alerta"><span class="memoria-capacity-row__fill memoria-capacity-row__fill--safety" id="capacity-safety-bar"></span></div>
-              <p class="memoria-capacity-row__detail" id="capacity-safety-detail">— GB | —/mês</p>
+              <div class="memoria-capacity-row__head"><span>Zona de alerta (<span id="capacity-alert-label">—</span>% a <span id="capacity-critical-label">—</span>%)</span><strong id="capacity-safety-percent">—</strong></div>
+              <div class="memoria-capacity-row__track" role="img" aria-label="Tempo observado na zona de alerta"><span class="memoria-capacity-row__fill memoria-capacity-row__fill--safety" id="capacity-safety-bar"></span></div>
+              <p class="memoria-capacity-row__detail" id="capacity-safety-detail">—</p>
             </div>
             <div class="memoria-capacity-row" data-capacity-row="reserve">
-              <div class="memoria-capacity-row__head"><span>Reserva acima do alerta (<span id="capacity-reserve-start">90</span>% a 100%)</span><strong id="capacity-reserve-percent">—</strong></div>
-              <div class="memoria-capacity-row__track" role="img" aria-label="Reserva acima do limite operacional"><span class="memoria-capacity-row__fill memoria-capacity-row__fill--reserve" id="capacity-reserve-bar"></span></div>
-              <p class="memoria-capacity-row__detail" id="capacity-reserve-detail">— GB | —/mês</p>
+              <div class="memoria-capacity-row__head"><span>Zona crítica (a partir de <span id="capacity-reserve-start">—</span>%)</span><strong id="capacity-reserve-percent">—</strong></div>
+              <div class="memoria-capacity-row__track" role="img" aria-label="Tempo observado na zona crítica"><span class="memoria-capacity-row__fill memoria-capacity-row__fill--reserve" id="capacity-reserve-bar"></span></div>
+              <p class="memoria-capacity-row__detail" id="capacity-reserve-detail">—</p>
             </div>
           </div>
           <p class="panel__meta memoria-capacity-empty" id="capacity-feedback" role="status" aria-live="polite" hidden></p>
           <div class="memoria-capacity-total" aria-label="Totais da distribuição">
-            <strong>Total</strong><strong id="capacity-total-percent">100%</strong><span id="capacity-total-detail">— GB | —/mês</span>
+            <strong>Total monitorado</strong><strong id="capacity-total-percent">—</strong><span id="capacity-total-detail">— capturas válidas</span>
           </div>
         </section>
         </div>
@@ -203,13 +205,17 @@
           </section>
         </div>
       </div>
-
+    </main>
+  </div>
+  <dialog class="discretizacao-dialog" id="capacity-projection-dialog" aria-labelledby="memoria-finops-title">
+    <div class="memoria-projection-dialog__content">
       <section class="panel memoria-finops-panel" aria-labelledby="memoria-finops-title">
         <div class="panel__head memoria-finops-head">
           <div>
             <h2 class="panel__title" id="memoria-finops-title">Projeção de capacidade e custo</h2>
             <p class="panel__meta" id="finops-context">Comparativo pelo consumo efetivo do P95 e pela cotação PTAX atual.</p>
           </div>
+          <button class="report-close memoria-projection-close" type="button" data-close-projection aria-label="Fechar">×</button>
         </div>
         <div class="machine-table-wrap memoria-finops-table-wrap">
           <table class="machine-table memoria-finops-table">
@@ -228,7 +234,24 @@
           </table>
         </div>
       </section>
-    </main>
-  </div>
+    </div>
+  </dialog>
+  <dialog class="discretizacao-dialog" id="report-dialog" aria-labelledby="report-dialog-title">
+    <div class="discretizacao-dialog__content">
+      <p class="mono-label">Relatório operacional</p>
+      <button class="report-close" type="button" data-close-report aria-label="Fechar">×</button>
+      <h2 class="discretizacao-dialog__title" id="report-dialog-title">Exportar relatório</h2>
+      <div class="report-context-grid report-context-card">
+        <div><b>Máquina</b><span id="report-machine"></span></div>
+        <div><b>Período</b><span id="report-period"></span></div>
+        <div><b>Referência</b><span id="report-reference"></span></div>
+      </div>
+      <p class="report-method-title">Método de exportação</p>
+      <label class="report-option"><span class="report-option-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 11v6m-3-3 3 3 3-3" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><input type="radio" name="memory-report-destination" value="download" checked> <span><b>Baixar PDF</b><br>Salve o relatório no dispositivo.</span></label>
+      <label class="report-option"><span class="report-option-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4m5-5a2 2 0 1 0 0-4 2 2 0 0 0 0 4m5 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4M9 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4m6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><input type="radio" name="memory-report-destination" value="slack"> <span><b>Enviar pelo Slack</b><br>Envie o PDF ao canal autorizado da empresa.</span></label>
+      <p id="report-feedback" role="status" aria-live="polite"></p>
+      <div class="discretizacao-dialog__actions"><button class="btn btn--secondary" type="button" data-close-report>Cancelar</button><button class="btn btn--filled" type="button" id="download-report">Baixar PDF</button></div>
+    </div>
+  </dialog>
 </body>
 </html>

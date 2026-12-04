@@ -20,6 +20,9 @@
   let revisaoSelecao = 0;
   let versaoCaptura = null;
   let versaoConfiguracao = null;
+  let snapshotRelatorio = null;
+  let selecaoRelatorio = null;
+  let relatorioOcupado = false;
 
   const numero = valor => Number(valor).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
   const percentualCenario = valor => Number(valor).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
@@ -28,7 +31,6 @@
   const dataHora = valor => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(new Date(valor));
   const dataEixo = valor => {
     const data = new Date(valor);
-    if (periodo !== "7d") data.setMinutes(Math.floor(data.getMinutes() / 5) * 5, 0, 0);
     return new Intl.DateTimeFormat("pt-BR", periodo === "7d" ? { day: "2-digit", month: "2-digit" } : { hour: "2-digit", minute: "2-digit", hour12: false }).format(data);
   };
 
@@ -53,6 +55,94 @@
     document.querySelector("[data-machine-title]").textContent = opcaoSelecionada
       ? opcaoSelecionada.textContent
       : "Nenhum servidor disponível";
+  }
+
+  const dialogoRelatorio = document.querySelector("#report-dialog");
+  const dialogoProjecao = document.querySelector("#capacity-projection-dialog");
+  const botaoAbrirProjecao = document.querySelector("#open-capacity-projection");
+  const botaoFecharProjecao = dialogoProjecao.querySelector("[data-close-projection]");
+  const botaoExportar = document.querySelector("#export-report");
+  const botaoGerarRelatorio = document.querySelector("#download-report");
+  const feedbackRelatorio = document.querySelector("#report-feedback");
+  const botoesFecharRelatorio = dialogoRelatorio.querySelectorAll("[data-close-report]");
+  const destinosRelatorio = dialogoRelatorio.querySelectorAll('[name="memory-report-destination"]');
+
+  function atualizarDisponibilidadeRelatorio() {
+    botaoExportar.disabled = !snapshotRelatorio
+      || snapshotRelatorio.maquinaId !== String(maquinaId || "")
+      || snapshotRelatorio.periodo !== periodo;
+  }
+
+  function sincronizarControlesRelatorio() {
+    const slack = dialogoRelatorio.querySelector('[name="memory-report-destination"]:checked')?.value === "slack";
+    botaoGerarRelatorio.textContent = slack ? "Enviar pelo Slack" : "Baixar PDF";
+    botaoGerarRelatorio.disabled = relatorioOcupado;
+    botoesFecharRelatorio.forEach(botao => { botao.disabled = relatorioOcupado; });
+    destinosRelatorio.forEach(destino => { destino.disabled = relatorioOcupado; });
+  }
+
+  function abrirDialogoRelatorio() {
+    if (botaoExportar.disabled || relatorioOcupado) return;
+    const destinoDownload = dialogoRelatorio.querySelector('[name="memory-report-destination"][value="download"]');
+    destinoDownload.checked = true;
+    sincronizarControlesRelatorio();
+    selecaoRelatorio = { ...snapshotRelatorio };
+    document.querySelector("#report-machine").textContent = selecaoRelatorio.hostname;
+    document.querySelector("#report-period").textContent = selecaoRelatorio.periodo;
+    document.querySelector("#report-reference").textContent = dataHora(selecaoRelatorio.referencia);
+    feedbackRelatorio.textContent = "";
+    dialogoRelatorio.showModal();
+  }
+
+  async function gerarRelatorio() {
+    if (!selecaoRelatorio || botaoGerarRelatorio.disabled) return;
+    const snapshot = selecaoRelatorio;
+    const slack = dialogoRelatorio.querySelector('[name="memory-report-destination"]:checked')?.value === "slack";
+    relatorioOcupado = true;
+    sincronizarControlesRelatorio();
+    dialogoRelatorio.setAttribute("aria-busy", "true");
+    feedbackRelatorio.textContent = slack ? "Gerando e enviando PDF pelo Slack…" : "Gerando PDF…";
+    try {
+      const parametros = new URLSearchParams({ periodo: snapshot.periodo, referencia: snapshot.referencia });
+      const resposta = await fetch(`/memoria/relatorio/${encodeURIComponent(snapshot.maquinaId)}${slack ? "/slack" : ""}?${parametros}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({})
+      });
+      if (!resposta.ok) {
+        const erro = await resposta.json().catch(() => ({}));
+        throw new Error(erro.mensagem || "Não foi possível gerar o relatório.");
+      }
+      if (slack) {
+        const resultado = await resposta.json().catch(() => null);
+        if (!resultado || resultado.mensagem !== "Relatório enviado pelo Slack.") {
+          throw new Error("Não foi possível confirmar o envio. Confira o canal Slack antes de tentar novamente.");
+        }
+        feedbackRelatorio.textContent = resultado.mensagem;
+        return;
+      }
+      if (!resposta.headers.get("content-type")?.includes("application/pdf")) {
+        throw new Error("Resposta inválida do servidor.");
+      }
+      const url = URL.createObjectURL(await resposta.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "relatorio-memoria-ram.pdf";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      dialogoRelatorio.close();
+    } catch (erro) {
+      feedbackRelatorio.textContent = slack && erro instanceof TypeError
+        ? "Falha de comunicação. Confira o canal Slack antes de tentar novamente."
+        : erro.message;
+    } finally {
+      relatorioOcupado = false;
+      sincronizarControlesRelatorio();
+      dialogoRelatorio.removeAttribute("aria-busy");
+    }
   }
 
   function preencherMaquinas(maquinas, maquinaSolicitada, maquinaSelecionadaApi) {
@@ -158,80 +248,64 @@
     recommendationCard.dataset.state = recomendacao && recomendacao.classificacao || "insuficiente";
   }
 
-  function atualizarDivisaoCapacidade(metricas, financeiro, limiteAlerta) {
-    const p95 = metricas && metricas.p95 != null ? Number(metricas.p95) : NaN;
-    const ramTotal = metricas && metricas.ramTotalGb != null ? Number(metricas.ramTotalGb) : NaN;
-    const custoMensal = financeiro && financeiro.custoMensalAtual != null ? Number(financeiro.custoMensalAtual) : NaN;
-    const limite = limiteAlerta != null ? Number(limiteAlerta) : NaN;
-    const dadosValidos = Number.isFinite(p95) && p95 >= 0 && p95 <= 100
-      && Number.isFinite(ramTotal) && ramTotal > 0
-      && Number.isFinite(limite) && limite >= 0 && limite <= 100;
+  function formatarDuracao(ms) {
+    if (!Number.isFinite(Number(ms)) || Number(ms) < 0) return "—";
+    const minutos = Math.floor(Number(ms) / 60000);
+    const horas = Math.floor(minutos / 60);
+    const minutosRestantes = minutos % 60;
+    if (horas && minutosRestantes) return `${horas}h ${minutosRestantes}min`;
+    if (horas) return `${horas}h`;
+    return `${minutos}min`;
+  }
+
+  function atualizarDistribuicaoTempo(distribuicao, limiteAlerta, limiteCritico, periodoSelecionado) {
     const feedback = document.querySelector("#capacity-feedback");
     const totalCapacity = document.querySelector("#capacity-total");
     const totalPercent = document.querySelector("#capacity-total-percent");
     const totalDetail = document.querySelector("#capacity-total-detail");
-    const alertLabel = numero(limite);
+    const faixas = distribuicao && distribuicao.faixas || {};
+    const alertaDisponivel = Boolean(distribuicao && distribuicao.limiteAlertaDisponivel);
+    const criticoDisponivel = Boolean(distribuicao && distribuicao.limiteCriticoDisponivel);
+    const alerta = limiteAlerta != null && Number.isFinite(Number(limiteAlerta)) ? Number(limiteAlerta) : null;
+    const critico = limiteCritico != null && Number.isFinite(Number(limiteCritico)) ? Number(limiteCritico) : null;
+    document.querySelector("#capacity-alert-label").textContent = alertaDisponivel && alerta != null ? numero(alerta) : "—";
+    document.querySelector("#capacity-critical-label").textContent = criticoDisponivel && critico != null ? numero(critico) : "—";
+    document.querySelector("#capacity-reserve-start").textContent = criticoDisponivel && critico != null ? numero(critico) : "—";
+    totalCapacity.textContent = `Período selecionado · ${periodoSelecionado || "—"}`;
 
-    document.querySelector("#capacity-alert-label").textContent = dadosValidos ? alertLabel : "—";
-    document.querySelector("#capacity-reserve-start").textContent = dadosValidos ? alertLabel : "—";
-    totalCapacity.textContent = Number.isFinite(ramTotal) && ramTotal > 0
-      ? `Capacidade total: ${numero(ramTotal)} GB`
-      : "Capacidade total: —";
-
-    if (!dadosValidos) {
-      feedback.textContent = "A divisão depende de P95, capacidade total, custo mensal e limite de alerta válidos.";
-      feedback.hidden = false;
-      totalPercent.textContent = "—";
-      totalDetail.textContent = `${Number.isFinite(ramTotal) && ramTotal > 0 ? `${numero(ramTotal)} GB` : "— GB"} | ${Number.isFinite(custoMensal) ? moeda(custoMensal) + "/mês" : "—/mês"}`;
-      ["usage", "safety", "reserve"].forEach(tipo => {
-        document.querySelector(`#capacity-${tipo}-percent`).textContent = "—";
-        document.querySelector(`#capacity-${tipo}-detail`).textContent = "— GB | —/mês";
-        document.querySelector(`#capacity-${tipo}-bar`).style.width = "0%";
-      });
-      return;
-    }
-
-    feedback.textContent = Number.isFinite(custoMensal) && custoMensal >= 0
-      ? ""
-      : "A referência de custo mensal não está disponível; percentuais e capacidade continuam exibidos.";
-    feedback.hidden = Number.isFinite(custoMensal) && custoMensal >= 0;
-    const usoBruto = p95;
-    const margemBruta = Math.max(0, limite - p95);
-    const reservaBruta = Math.max(0, 100 - Math.max(p95, limite));
-    const uso = Math.round((usoBruto + Number.EPSILON) * 100) / 100;
-    const margem = Math.round((margemBruta + Number.EPSILON) * 100) / 100;
-    const reserva = Math.round((100 - uso - margem + Number.EPSILON) * 100) / 100;
-    const shares = [usoBruto, margemBruta, reservaBruta];
-    const alocarCentavos = (total, proporcoes) => {
-      const unidades = Math.round((total + Number.EPSILON) * 100);
-      const exatos = proporcoes.map(proporcao => unidades * proporcao / 100);
-      const alocados = exatos.map(Math.floor);
-      let restantes = unidades - alocados.reduce((soma, valor) => soma + valor, 0);
-      const ordem = exatos.map((valor, indice) => ({ indice, fracao: valor - alocados[indice] }))
-        .sort((a, b) => b.fracao - a.fracao);
-      for (let indice = 0; indice < restantes; indice += 1) alocados[ordem[indice % ordem.length].indice] += 1;
-      return alocados.map(valor => valor / 100);
-    };
-    const gb = alocarCentavos(ramTotal, shares);
-    const custos = Number.isFinite(custoMensal) && custoMensal >= 0
-      ? alocarCentavos(custoMensal, shares)
-      : [null, null, null];
-    const ramArredondada = Math.round((ramTotal + Number.EPSILON) * 100) / 100;
-    const custoArredondado = Number.isFinite(custoMensal) ? Math.round((custoMensal + Number.EPSILON) * 100) / 100 : null;
-    const itens = [
-      { tipo: "usage", percentual: uso, gb: gb[0], custo: custos[0] },
-      { tipo: "safety", percentual: margem, gb: gb[1], custo: custos[1] },
-      { tipo: "reserve", percentual: reserva, gb: gb[2], custo: custos[2] }
+    const rows = [
+      { tipo: "usage", faixa: faixas.operacaoNormal, disponivel: alertaDisponivel },
+      { tipo: "safety", faixa: faixas.alerta, disponivel: alertaDisponivel },
+      { tipo: "reserve", faixa: faixas.critica, disponivel: criticoDisponivel }
     ];
-
-    itens.forEach(item => {
-      document.querySelector(`#capacity-${item.tipo}-percent`).textContent = percentual(item.percentual);
-      document.querySelector(`#capacity-${item.tipo}-detail`).textContent = `${numero(item.gb)} GB | ${item.custo == null ? "Custo indisponível" : `${moeda(item.custo)}/mês`}`;
-      document.querySelector(`#capacity-${item.tipo}-bar`).style.width = `${Math.max(0, Math.min(100, item.percentual))}%`;
+    rows.forEach(({ tipo, faixa, disponivel }) => {
+      const percentNode = document.querySelector(`#capacity-${tipo}-percent`);
+      const detailNode = document.querySelector(`#capacity-${tipo}-detail`);
+      const bar = document.querySelector(`#capacity-${tipo}-bar`);
+      const percent = faixa && faixa.percentual != null ? Number(faixa.percentual) : null;
+      const captures = faixa && Number.isFinite(Number(faixa.capturas)) ? Number(faixa.capturas) : 0;
+      const time = faixa && Number.isFinite(Number(faixa.tempoMs)) ? Number(faixa.tempoMs) : 0;
+      if (!disponivel) {
+        percentNode.textContent = "—";
+        detailNode.textContent = tipo === "reserve" ? "Sem limite crítico configurado" : "Limites não configurados";
+        bar.style.width = "0%";
+        return;
+      }
+      percentNode.textContent = percent == null ? "—" : percentual(percent);
+      detailNode.textContent = `${formatarDuracao(time)} · ${numero(captures)} capturas`;
+      bar.style.width = `${percent == null ? 0 : Math.max(0, Math.min(100, percent))}%`;
     });
 
-    totalPercent.textContent = "100%";
-    totalDetail.textContent = `${numero(ramArredondada)} GB | ${custoArredondado == null ? "Custo indisponível" : `${moeda(custoArredondado)}/mês`}`;
+    const tempoTotal = distribuicao && Number.isFinite(Number(distribuicao.tempoTotalMonitoradoMs))
+      ? Number(distribuicao.tempoTotalMonitoradoMs) : null;
+    const capturasTotais = distribuicao && Number.isFinite(Number(distribuicao.capturasValidas))
+      ? Number(distribuicao.capturasValidas) : 0;
+    totalPercent.textContent = tempoTotal == null ? "—" : formatarDuracao(tempoTotal);
+    const maiorEpisodio = distribuicao && Number(distribuicao.maiorEpisodioAcimaAlertaMs) > 0
+      ? ` · Maior episódio acima do alerta: ${formatarDuracao(distribuicao.maiorEpisodioAcimaAlertaMs)}` : "";
+    totalDetail.textContent = `${numero(capturasTotais)} capturas válidas analisadas${maiorEpisodio}`;
+    feedback.textContent = capturasTotais ? "" : "Não há capturas válidas de RAM neste período.";
+    feedback.hidden = Boolean(capturasTotais);
   }
 
   function atualizarCenariosCapacidade(cenarios) {
@@ -385,6 +459,7 @@
     return `Y = ${numero(regressao.a)}X ${regressao.b < 0 ? "−" : "+"} ${numero(Math.abs(regressao.b))} · R² = ${r2}`;
   }
 
+
   function montarGrafico(pontos, regressao, limiteAlerta, limiteCritico) {
     if (grafico) {
       grafico.destroy();
@@ -393,16 +468,11 @@
 
     const observacoes = pontos.map(ponto => ({
       dataHora: ponto.data_hora,
+      timestamp: new Date(ponto.data_hora).getTime(),
       processos: Number(ponto.processos_ativos),
       ram: Number(ponto.uso_memoria)
     })).filter(ponto => Number.isFinite(ponto.processos) && Number.isFinite(ponto.ram));
-    let ultimoRotulo = "";
-    const labels = observacoes.map(ponto => {
-      const rotulo = dataEixo(ponto.dataHora);
-      if (rotulo === ultimoRotulo) return "";
-      ultimoRotulo = rotulo;
-      return rotulo;
-    });
+    const labels = observacoes.map(ponto => dataEixo(ponto.dataHora));
     const alertaValido = limiteAlerta != null && Number.isFinite(Number(limiteAlerta));
     const criticoValido = limiteCritico != null && Number.isFinite(Number(limiteCritico));
     const maximoProcessos = observacoes.reduce((maximo, ponto) => Math.max(maximo, ponto.processos), 0);
@@ -509,7 +579,25 @@
         scales: {
           x: {
             grid: { display: false },
-            ticks: { color: "rgba(184,194,204,.65)", autoSkip: true, autoSkipPadding: 12, includeBounds: true, maxTicksLimit: 7, maxRotation: 0 }
+            afterBuildTicks: axis => {
+              if (periodo === "7d" || !observacoes.length) return;
+              const vistos = new Set();
+              const ticksCincoMinutos = [];
+              observacoes.forEach((ponto, indice) => {
+                if (!Number.isFinite(ponto.timestamp)) return;
+                const data = new Date(ponto.timestamp);
+                const minuto = data.getMinutes();
+                if (minuto % 5 !== 0) return;
+                const chave = `${data.getHours()}:${minuto}`;
+                if (vistos.has(chave)) return;
+                vistos.add(chave);
+                ticksCincoMinutos.push({ value: indice });
+              });
+              if (ticksCincoMinutos.length >= 2) {
+                axis.ticks = ticksCincoMinutos;
+              }
+            },
+            ticks: { color: "rgba(184,194,204,.65)", autoSkip: true, autoSkipPadding: 14, maxTicksLimit: 8, maxRotation: 0 }
           },
           yRam: {
             type: "linear",
@@ -539,6 +627,173 @@
     feedbackRegressao.textContent = formatarRegressao(regressao || { a: null, b: null, r2: null });
   }
 
+
+  // function montarGrafico(pontos, regressao, limiteAlerta, limiteCritico) {
+  //   if (grafico) {
+  //     grafico.destroy();
+  //     grafico = null;
+  //   }
+
+  //   const observacoes = pontos.map(ponto => ({
+  //     dataHora: ponto.data_hora,
+  //     timestamp: new Date(ponto.data_hora).getTime(),
+  //     processos: Number(ponto.processos_ativos),
+  //     ram: Number(ponto.uso_memoria)
+  //   })).filter(ponto => Number.isFinite(ponto.timestamp) && Number.isFinite(ponto.processos) && Number.isFinite(ponto.ram))
+  //     .sort((a, b) => a.timestamp - b.timestamp);
+  //   const primeiroTimestamp = observacoes[0]?.timestamp;
+  //   const ultimoTimestamp = observacoes.at(-1)?.timestamp;
+  //   const passoCincoMinutos = 5 * 60 * 1000;
+  //   const inicioEixo = primeiroTimestamp == null ? undefined : Math.floor(primeiroTimestamp / passoCincoMinutos) * passoCincoMinutos;
+  //   const fimEixo = ultimoTimestamp == null ? undefined : Math.ceil(ultimoTimestamp / passoCincoMinutos) * passoCincoMinutos;
+  //   const alertaValido = limiteAlerta != null && Number.isFinite(Number(limiteAlerta));
+  //   const criticoValido = limiteCritico != null && Number.isFinite(Number(limiteCritico));
+  //   const maximoProcessos = observacoes.reduce((maximo, ponto) => Math.max(maximo, ponto.processos), 0);
+  //   const datasets = [{
+  //     label: "Uso de RAM",
+  //     data: observacoes.map(ponto => ({ x: ponto.timestamp, y: ponto.ram })),
+  //     yAxisID: "yRam",
+  //     borderColor: cores.pontos,
+  //     backgroundColor: ({ chart }) => {
+  //       const { ctx, chartArea } = chart;
+  //       if (!chartArea) return "rgba(91,141,239,.12)";
+  //       const gradiente = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+  //       gradiente.addColorStop(0, "rgba(91,141,239,.18)");
+  //       gradiente.addColorStop(1, "rgba(91,141,239,.01)");
+  //       return gradiente;
+  //     },
+  //     segment: {
+  //       borderColor: contexto => {
+  //         const maiorUsoDoTrecho = Math.max(observacoes[contexto.p0DataIndex].ram, observacoes[contexto.p1DataIndex].ram);
+  //         if (criticoValido && maiorUsoDoTrecho >= Number(limiteCritico)) return cores.critico;
+  //         if (alertaValido && maiorUsoDoTrecho >= Number(limiteAlerta)) return cores.atencao;
+  //         return cores.pontos;
+  //       }
+  //     },
+  //     borderWidth: 2,
+  //     pointRadius: 0,
+  //     pointHoverRadius: 4,
+  //     pointHitRadius: 8,
+  //     tension: 0.2,
+  //     fill: true
+  //   }, {
+  //     label: "Processos ativos",
+  //     data: observacoes.map(ponto => ({ x: ponto.timestamp, y: ponto.processos })),
+  //     yAxisID: "yProcessos",
+  //     borderColor: cores.processos,
+  //     backgroundColor: cores.processos,
+  //     borderWidth: 2,
+  //     pointRadius: 0,
+  //     pointHoverRadius: 4,
+  //     pointHitRadius: 8,
+  //     tension: 0.2,
+  //     fill: false
+  //   }];
+
+  //   if (alertaValido) {
+  //     datasets.push({
+  //       label: "Limite de atenção",
+  //       data: observacoes.map(ponto => ({ x: ponto.timestamp, y: Number(limiteAlerta) })),
+  //       yAxisID: "yRam",
+  //       borderColor: cores.atencao,
+  //       backgroundColor: cores.atencao,
+  //       borderWidth: 1.5,
+  //       borderDash: [6, 5],
+  //       pointRadius: 0,
+  //       pointHoverRadius: 0,
+  //       pointHitRadius: 0,
+  //       tension: 0,
+  //       fill: false
+  //     });
+  //   }
+
+  //   if (criticoValido) {
+  //     datasets.push({
+  //       label: "Limite crítico",
+  //       data: observacoes.map(ponto => ({ x: ponto.timestamp, y: Number(limiteCritico) })),
+  //       yAxisID: "yRam",
+  //       borderColor: cores.critico,
+  //       backgroundColor: cores.critico,
+  //       borderWidth: 1.5,
+  //       borderDash: [6, 5],
+  //       pointRadius: 0,
+  //       pointHoverRadius: 0,
+  //       pointHitRadius: 0,
+  //       tension: 0,
+  //       fill: false
+  //     });
+  //   }
+
+  //   grafico = new Chart(canvas, {
+  //     type: "line",
+  //     data: { datasets },
+  //     options: {
+  //       responsive: true,
+  //       maintainAspectRatio: false,
+  //       interaction: { mode: "index", intersect: false },
+  //       plugins: {
+  //         legend: { display: false },
+  //         tooltip: {
+  //           mode: "index",
+  //           intersect: false,
+  //           callbacks: {
+  //             title: itens => {
+  //               const ponto = observacoes[itens[0] && itens[0].dataIndex];
+  //               return ponto ? dataHora(ponto.dataHora) : "";
+  //             },
+  //             label: item => item.dataset.label === "Uso de RAM"
+  //               ? `Uso de RAM: ${percentual(item.parsed.y)}`
+  //               : item.dataset.label === "Processos ativos"
+  //                 ? `Processos ativos: ${numero(item.parsed.y)}`
+  //                 : `${item.dataset.label}: ${percentual(item.parsed.y)}`
+  //           }
+  //         }
+  //       },
+  //       scales: {
+  //         x: {
+  //           type: "linear",
+  //           min: inicioEixo,
+  //           max: fimEixo,
+  //           grid: { display: false },
+  //           ticks: {
+  //             color: "rgba(184,194,204,.65)",
+  //             stepSize: periodo === "7d" ? undefined : passoCincoMinutos,
+  //             autoSkip: true,
+  //             autoSkipPadding: 12,
+  //             includeBounds: true,
+  //             maxTicksLimit: 7,
+  //             maxRotation: 0,
+  //             callback: valor => dataEixo(valor)
+  //           }
+  //         },
+  //         yRam: {
+  //           type: "linear",
+  //           position: "left",
+  //           min: 0,
+  //           max: 100,
+  //           title: { display: true, text: "Uso de memória RAM (%)", color: "rgba(184,194,204,.9)" },
+  //           grid: { color: "rgba(184,194,204,.07)" },
+  //           ticks: { color: "rgba(184,194,204,.7)", callback: valor => `${valor}%` }
+  //         },
+  //         yProcessos: {
+  //           type: "linear",
+  //           position: "right",
+  //           beginAtZero: true,
+  //           max: maximoProcessos + Math.max(maximoProcessos * 0.2, 1),
+  //           title: { display: true, text: "Processos ativos", color: cores.processos },
+  //           grid: { drawOnChartArea: false },
+  //           ticks: { color: cores.processos, precision: 0 }
+  //         }
+  //       }
+  //     }
+  //   });
+
+  //   feedbackGrafico.textContent = observacoes.length
+  //     ? `${observacoes.length} capturas no período${alertaValido || criticoValido ? "" : " · sem limites configurados"}`
+  //     : "Sem capturas pareadas no período selecionado.";
+  //   feedbackRegressao.textContent = formatarRegressao(regressao || { a: null, b: null, r2: null });
+  // }
+
   function selecionarProximaMaquina() {
     const proximaOpcao = Array.from(selectMaquina.options).find(opcao => opcao.value && opcao.value !== String(maquinaId));
     maquinaId = proximaOpcao ? String(proximaOpcao.value) : "";
@@ -547,6 +802,8 @@
     versaoConfiguracao = null;
     salvarMaquina(maquinaId);
     revisaoSelecao += 1;
+    snapshotRelatorio = null;
+    atualizarDisponibilidadeRelatorio();
     atualizarTituloMaquina();
     carregamentoPendente = true;
     forcarProximoCarregamento = true;
@@ -598,6 +855,7 @@
         versaoCaptura = dados.versaoCaptura;
         versaoConfiguracao = dados.versaoConfiguracao == null ? versaoConfiguracao : String(dados.versaoConfiguracao);
         feedbackPagina.hidden = true;
+        atualizarDisponibilidadeRelatorio();
         return;
       }
 
@@ -612,12 +870,27 @@
       }
 
       atualizarKpis(dados.metricas || {}, dados.periodo && dados.periodo.chave || periodo, dados.financeiro || {}, dados.analise || {});
-      atualizarDivisaoCapacidade(dados.metricas || {}, dados.financeiro || {}, dados.limiteAlerta);
+      atualizarDistribuicaoTempo(
+        dados.distribuicaoTempo,
+        dados.limiteAlerta,
+        dados.limiteCritico,
+        dados.periodo && dados.periodo.chave || periodo
+      );
       atualizarCenariosCapacidade(dados.financeiro && dados.financeiro.cenariosCapacidade);
       montarGrafico(dados.pontos || [], dados.regressao, dados.limiteAlerta, dados.limiteCritico);
       versaoCaptura = dados.versaoCaptura == null ? null : dados.versaoCaptura;
       versaoConfiguracao = dados.versaoConfiguracao == null ? null : String(dados.versaoConfiguracao);
       dadosCarregados = true;
+      const referencia = dados.periodo && dados.periodo.fim;
+      snapshotRelatorio = maquinaSelecionada && referencia && Number.isFinite(new Date(referencia).getTime())
+        ? {
+            maquinaId: String(maquinaSelecionada),
+            periodo: periodoSolicitado,
+            referencia: new Date(referencia).toISOString(),
+            hostname: selectMaquina.selectedOptions[0]?.textContent || "Máquina selecionada"
+          }
+        : null;
+      atualizarDisponibilidadeRelatorio();
       feedbackPagina.hidden = true;
     } catch (erro) {
       if (revisaoSolicitada !== revisaoSelecao) {
@@ -640,6 +913,8 @@
 
   selectMaquina.addEventListener("change", () => {
     maquinaId = selectMaquina.value;
+    snapshotRelatorio = null;
+    atualizarDisponibilidadeRelatorio();
     revisaoSelecao += 1;
     versaoCaptura = null;
     versaoConfiguracao = null;
@@ -650,6 +925,8 @@
 
   document.querySelectorAll("[data-period]").forEach(botao => botao.addEventListener("click", () => {
     periodo = botao.dataset.period;
+    snapshotRelatorio = null;
+    atualizarDisponibilidadeRelatorio();
     revisaoSelecao += 1;
     versaoCaptura = null;
     versaoConfiguracao = null;
@@ -664,6 +941,19 @@
   document.querySelectorAll("[data-user-name]").forEach(elemento => {
     elemento.textContent = sessionStorage.NOME_USUARIO || "Usuário";
   });
+
+  botaoExportar.addEventListener("click", abrirDialogoRelatorio);
+  botaoAbrirProjecao.addEventListener("click", () => dialogoProjecao.showModal());
+  botaoFecharProjecao.addEventListener("click", () => dialogoProjecao.close());
+  botaoGerarRelatorio.addEventListener("click", gerarRelatorio);
+  botoesFecharRelatorio.forEach(botao => botao.addEventListener("click", () => {
+    if (!relatorioOcupado) dialogoRelatorio.close();
+  }));
+  dialogoRelatorio.addEventListener("cancel", evento => {
+    if (relatorioOcupado) evento.preventDefault();
+  });
+  destinosRelatorio.forEach(destino => destino.addEventListener("change", sincronizarControlesRelatorio));
+  atualizarDisponibilidadeRelatorio();
 
   carregar(true);
   window.setInterval(() => carregar(), 15000);

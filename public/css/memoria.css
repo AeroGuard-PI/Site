@@ -154,7 +154,7 @@
 }
 
 .dashboard-page .memoria-capacity-row__track {
-  height: 0.65rem;
+  height: 0.375rem;
   overflow: hidden;
   border-radius: var(--radius-full);
   background: var(--bg);
@@ -165,19 +165,20 @@
   height: 100%;
   min-width: 0;
   border-radius: inherit;
+  filter: saturate(0.72);
   transition: width 180ms ease;
 }
 
 .dashboard-page .memoria-capacity-row__fill--usage {
-  background: var(--mem);
+  background: #36a982;
 }
 
 .dashboard-page .memoria-capacity-row__fill--safety {
-  background: var(--success);
+  background: color-mix(in srgb, var(--warning) 72%, var(--surface));
 }
 
 .dashboard-page .memoria-capacity-row__fill--reserve {
-  background: var(--warning);
+  background: var(--problem, #bc0707);
 }
 
 .dashboard-page .memoria-capacity-row__detail {
@@ -265,6 +266,7 @@
 .dashboard-page .memoria-insight-column {
   display: flex;
   flex-direction: column;
+  /* height: 100%; */
   gap: 0.75rem;
   min-width: 0;
   min-height: 0;
@@ -302,6 +304,10 @@
 }
 
 .dashboard-page .memoria-insight-card {
+  /* display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  height: 100%; */
   min-height: 0;
   padding: 0.875rem;
   border: 1px solid var(--border);
@@ -554,5 +560,274 @@
 
   .dashboard-page .memoria-chart-head .segmented {
     align-self: flex-start;
+  }
+}
+.dashboard-page .dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.dashboard-page .memoria-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.dashboard-page .memoria-export-btn {
+  flex: 0 0 auto;
+  border: 1px solid #fff;
+  background: transparent;
+  color: #fff;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.dashboard-page .memoria-export-btn:hover:not(:disabled) {
+  border-color: #007dc5;
+  background: #007dc5;
+}
+
+.dashboard-page .memoria-export-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.discretizacao-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 0;
+  border: 1px solid var(--outline);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.4);
+}
+
+.discretizacao-dialog::backdrop {
+  background: rgb(8 12 18 / 0.72);
+  backdrop-filter: blur(3px);
+}
+
+#report-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(520px, calc(100% - 32px));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.4);
+}
+
+#report-dialog::backdrop {
+  background: rgb(8 12 18 / 0.72);
+  backdrop-filter: blur(3px);
+}
+
+#report-dialog .discretizacao-dialog__content {
+  position: relative;
+  padding: 20px;
+}
+
+#report-dialog .mono-label {
+  color: var(--signal);
+}
+
+#report-dialog .discretizacao-dialog__title {
+  margin: 0.35rem 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+#report-dialog .discretizacao-dialog__content p:not(.mono-label) {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.report-close {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 2rem;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.report-close:hover,
+.report-close:focus-visible {
+  border-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 10%, transparent);
+  color: var(--signal);
+}
+
+#report-dialog .report-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+}
+
+#capacity-projection-dialog .memoria-projection-close {
+  position: static;
+}
+
+#report-dialog .report-context-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+#report-dialog .report-context-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+#report-dialog .report-context-card div {
+  border: 0 !important;
+  border-radius: 0;
+  padding: 9px 11px;
+}
+
+#report-dialog .report-context-card div:first-child {
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--border) !important;
+}
+
+#report-dialog .report-context-card div + div {
+  border-right: 1px solid var(--border) !important;
+}
+
+#report-dialog .report-context-grid b {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+#report-dialog .report-context-grid span {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#report-dialog .report-method-title {
+  margin: 14px 0 6px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#report-dialog .report-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 7px 0;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+#report-dialog .report-option:has(input:checked) {
+  border-color: var(--signal);
+  background: rgb(0 125 197 / 0.12);
+}
+
+#report-dialog .report-option input {
+  position: absolute;
+  opacity: 0;
+}
+
+#report-dialog .report-option:has(input:checked)::after {
+  margin-left: auto;
+  color: var(--signal);
+  font-weight: 700;
+  content: '✓';
+}
+
+#report-dialog .report-option:has(input:not(:checked))::after {
+  content: none;
+}
+
+#report-dialog .report-option-icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 0.4rem;
+  background: rgb(0 125 197 / 0.15);
+  color: var(--signal);
+  font-weight: 700;
+}
+
+#report-dialog .report-option-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+#report-dialog .report-option span:last-child {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#report-dialog .report-option b {
+  color: var(--fg);
+  font-size: 12px;
+}
+
+#report-dialog .discretizacao-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+#capacity-projection-dialog {
+  width: min(1100px, calc(100% - 32px));
+}
+
+#capacity-projection-dialog .memoria-projection-dialog__content {
+  position: relative;
+  overflow: auto;
+  max-height: calc(100vh - 32px);
+}
+
+#capacity-projection-dialog .memoria-finops-panel {
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .dashboard-page .dashboard-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  #report-dialog .report-context-grid {
+    grid-template-columns: 1fr;
+  }
+
+  #report-dialog .report-context-card div:first-child {
+    grid-column: auto;
   }
 }

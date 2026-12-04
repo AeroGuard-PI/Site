@@ -147,6 +147,96 @@ function calcularPercentil95(linhas) {
     return valores[Math.ceil(0.95 * valores.length) - 1];
 }
 
+var frequenciaCapturaMemoriaMs = 5000;
+var toleranciaLacunaMemoria = 1.5;
+
+function normalizarCapturasMemoria(linhas, inicio, fim, amostrasP95) {
+    var inicioMs = new Date(inicio).getTime();
+    var fimMs = new Date(fim).getTime();
+    var ocorrenciasP95 = new Map();
+    (amostrasP95 || []).forEach(function (linha) {
+        var valor = Number(linha.valor);
+        if (Number.isFinite(valor) && valor >= 0 && valor <= 100) {
+            ocorrenciasP95.set(valor, (ocorrenciasP95.get(valor) || 0) + 1);
+        }
+    });
+    return (linhas || []).map(function (linha) {
+        var timestamp = new Date(linha.data_hora).getTime();
+        var valor = Number(linha.valor);
+        if (linha.unidade !== "%" || !Number.isFinite(timestamp) || timestamp < inicioMs || timestamp > fimMs
+            || !Number.isFinite(valor) || valor < 0 || valor > 100 || !ocorrenciasP95.get(valor)) return null;
+        ocorrenciasP95.set(valor, ocorrenciasP95.get(valor) - 1);
+        return { valor: valor, data_hora: linha.data_hora, timestamp: timestamp };
+    }).filter(Boolean).sort(function (a, b) { return a.timestamp - b.timestamp; });
+}
+
+function calcularDistribuicaoTempo(linhas, limites) {
+    var capturas = linhas || [];
+    var alerta = numeroValido(limites && limites.alerta);
+    var critico = numeroValido(limites && limites.critico);
+    var alertaDisponivel = alerta !== null && alerta >= 0 && alerta <= 100;
+    var criticoDisponivel = alertaDisponivel && critico !== null && critico > alerta && critico <= 100;
+    var faixas = {
+        operacaoNormal: { tempoMs: 0, capturas: 0, percentual: null },
+        alerta: { tempoMs: 0, capturas: 0, percentual: null },
+        critica: { tempoMs: 0, capturas: 0, percentual: null }
+    };
+    var limiteLacunaMs = frequenciaCapturaMemoriaMs * toleranciaLacunaMemoria;
+    var tempoTotalMonitoradoMs = 0;
+    var maiorEpisodioAcimaAlertaMs = 0;
+    var episodioAcimaAlertaMs = 0;
+
+    function faixaDoValor(valor) {
+        if (!alertaDisponivel) return null;
+        if (valor < alerta) return "operacaoNormal";
+        if (criticoDisponivel && valor >= critico) return "critica";
+        return "alerta";
+    }
+
+    capturas.forEach(function (captura) {
+        var faixa = faixaDoValor(captura.valor);
+        if (faixa) faixas[faixa].capturas += 1;
+    });
+
+    for (var i = 0; i < capturas.length - 1; i += 1) {
+        var atual = capturas[i];
+        var proxima = capturas[i + 1];
+        var intervaloMs = proxima.timestamp - atual.timestamp;
+        var faixaAtual = faixaDoValor(atual.valor);
+        if (!(intervaloMs > 0 && intervaloMs <= limiteLacunaMs)) {
+            if (episodioAcimaAlertaMs > maiorEpisodioAcimaAlertaMs) maiorEpisodioAcimaAlertaMs = episodioAcimaAlertaMs;
+            episodioAcimaAlertaMs = 0;
+            continue;
+        }
+
+        tempoTotalMonitoradoMs += intervaloMs;
+        if (faixaAtual) faixas[faixaAtual].tempoMs += intervaloMs;
+        if (alertaDisponivel && atual.valor >= alerta) episodioAcimaAlertaMs += intervaloMs;
+        else {
+            if (episodioAcimaAlertaMs > maiorEpisodioAcimaAlertaMs) maiorEpisodioAcimaAlertaMs = episodioAcimaAlertaMs;
+            episodioAcimaAlertaMs = 0;
+        }
+    }
+    if (episodioAcimaAlertaMs > maiorEpisodioAcimaAlertaMs) maiorEpisodioAcimaAlertaMs = episodioAcimaAlertaMs;
+
+    if (tempoTotalMonitoradoMs > 0) {
+        Object.keys(faixas).forEach(function (chave) {
+            if (chave === "critica" && !criticoDisponivel) return;
+            faixas[chave].percentual = faixas[chave].tempoMs / tempoTotalMonitoradoMs * 100;
+        });
+    }
+
+    return {
+        capturasValidas: capturas.length,
+        tempoTotalMonitoradoMs: tempoTotalMonitoradoMs,
+        limiteLacunaMs: limiteLacunaMs,
+        limiteAlertaDisponivel: alertaDisponivel,
+        limiteCriticoDisponivel: criticoDisponivel,
+        faixas: faixas,
+        maiorEpisodioAcimaAlertaMs: maiorEpisodioAcimaAlertaMs
+    };
+}
+
 function calcularRegressao(pontos) {
     var indisponivel = { a: null, b: null, r2: null, extremos: { menorX: null, maiorX: null }, pontos: [] };
     var validos = pontos.map(function (ponto) {
@@ -496,6 +586,7 @@ function respostaVazia(maquinas, periodo, versaoCaptura, cotacaoDolar) {
         periodo: { chave: periodo.chave, inicio: periodo.inicio, fim: periodo.fim },
         pontos: [],
         metricas: { usoAtual: null, processosAtivos: null, ramTotalGb: null, p95: null, dataHoraAtual: null },
+        distribuicaoTempo: calcularDistribuicaoTempo([], null),
         limiteAlerta: null,
         limiteCritico: null,
         regressao: calcularRegressao([]),
@@ -521,6 +612,7 @@ function carregarEficiencia(empresaId, maquinaId, periodo, versaoCaptura, limite
         return Promise.all([
             memoriaModel.serieEficiencia(empresaId, maquinaId, periodo.inicio),
             memoriaModel.usoMemoriaPeriodo(empresaId, maquinaId, periodo.inicio),
+            monitoramentoModel.seriePorComponente(empresaId, maquinaId, "Memória", periodo.inicio),
             memoriaModel.ramTotal(empresaId, maquinaId),
             limitesConhecidos ? Promise.resolve(limitesConhecidos) : memoriaModel.limitesMemoria(empresaId, maquinaId),
             versaoCaptura == null ? memoriaModel.versaoCaptura() : Promise.resolve(versaoCaptura),
@@ -532,9 +624,11 @@ function carregarEficiencia(empresaId, maquinaId, periodo, versaoCaptura, limite
                 : memoriaModel.capturaAtual(empresaId, maquinaId);
 
             return atualPromise.then(function (atual) {
-                var ramTotal = resultados[2];
-                var limites = resultados[3];
-                var cotacaoAtual = resultados[5];
+                var ramTotal = resultados[3];
+                var limites = resultados[4];
+                var cotacaoAtual = resultados[6];
+                var capturasMemoria = normalizarCapturasMemoria(resultados[2], periodo.inicio, periodo.fim, resultados[1]);
+                var distribuicaoTempo = calcularDistribuicaoTempo(capturasMemoria, limites);
                 var limiteAlerta = limites.alerta;
                 var regressao = calcularRegressao(pontos);
                 var metricas = {
@@ -548,11 +642,12 @@ function carregarEficiencia(empresaId, maquinaId, periodo, versaoCaptura, limite
                 res.json({
                     maquinas: maquinas,
                     maquinaSelecionada: maquinaId,
-                    versaoCaptura: resultados[4],
+                    versaoCaptura: resultados[5],
                     versaoConfiguracao: versaoFinanceira(limites, cotacaoAtual),
                     periodo: { chave: periodo.chave, inicio: periodo.inicio, fim: periodo.fim },
                     pontos: pontos,
                     metricas: metricas,
+                    distribuicaoTempo: distribuicaoTempo,
                     limiteAlerta: limiteAlerta,
                     limiteCritico: limites.critico,
                     regressao: regressao,
@@ -609,4 +704,4 @@ function eficiencia(req, res) {
     });
 }
 
-module.exports = { eficiencia, calcularIndicadores, obterCapacidadeComercial };
+module.exports = { eficiencia, calcularIndicadores, calcularPercentil95, calcularRegressao, obterCotacaoDolar, obterCapacidadeComercial };

@@ -99,7 +99,10 @@ function mudancasDesde(empresaId, maquinaId, versaoAnterior) {
     });
 }
 
-function ramTotal(empresaId, maquinaId) {
+function ramTotal(empresaId, maquinaId, dataReferencia) {
+    var filtroReferencia = dataReferencia ? " AND cp.data_hora <= ?" : "";
+    var parametros = [empresaId, maquinaId];
+    if (dataReferencia) parametros.push(dataReferencia);
     return database.executar(`
         SELECT cp.valor, cp.unidade_medida AS unidade, cp.data_hora
         FROM captura cp
@@ -111,8 +114,9 @@ function ramTotal(empresaId, maquinaId) {
             AND cm.componentes_id = c.id
         WHERE m.fkEmpresa = ? AND m.id = ?
             AND cp.tipo = 'Memória RAM total'
+            ${filtroReferencia}
         ORDER BY cp.data_hora DESC, cp.id DESC
-        LIMIT 1`, [empresaId, maquinaId]).then(function (linhas) {
+        LIMIT 1`, parametros).then(function (linhas) {
         return linhas[0] || null;
     });
 }
