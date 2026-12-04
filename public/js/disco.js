@@ -3,11 +3,19 @@
 
   const empresaId = sessionStorage.EMPRESA_ID;
   const machineSelect = document.querySelector("#machine-select");
+  const exportButton = document.querySelector("#export-report");
+  const reportDialog = document.querySelector("#report-dialog");
+  const reportAction = document.querySelector("#download-report");
+  const reportFeedback = document.querySelector("#report-feedback");
+  const closeReportButtons = reportDialog.querySelectorAll("[data-close-report]");
+  const reportDestinations = reportDialog.querySelectorAll('[name="disk-report-destination"]');
   const periodo = "30d";
   const feedback = document.querySelector("#disk-feedback");
   const machineTitle = document.querySelector("[data-machine-title]");
   const storageKey = `aeroguard.dashboard.maquina.${empresaId}`;
   let trendChart;
+  let reportSnapshot = null;
+  let reportBusy = false;
   const palette = { signal: "#00aeef", warning: "#f2b84b", grid: "rgba(184,194,204,.08)", ticks: "rgba(184,194,204,.7)" };
   const number = value => Number(value);
   const dateValue = value => new Date(value);
@@ -167,12 +175,16 @@
   async function carregarDados() {
     const maquinaId = machineSelect.value;
     if (!maquinaId) return;
+    exportButton.disabled = true;
+    reportSnapshot = null;
     feedback.textContent = "Atualizando dados de disco...";
     try {
       const query = new URLSearchParams({ maquinaId, periodo });
       const dados = await requisicao(`/monitoramento/disco/${encodeURIComponent(empresaId)}?${query}`);
       const maquina = dados.maquinas.find(item => Number(item.id) === Number(maquinaId));
       machineTitle.textContent = maquina ? maquina.hostname : "Servidor selecionado";
+      reportSnapshot = { maquina: Number(maquinaId), hostname: maquina ? maquina.hostname : "Servidor selecionado", referencia: new Date().toISOString() };
+      exportButton.disabled = false;
       localStorage.setItem(storageKey, maquinaId);
       const resumo = dados.resumo || [];
       const serie = dados.serie || [];
@@ -187,7 +199,69 @@
       feedback.textContent = temDados
         ? (serie.length ? `${serie.length} capturas de uso no período selecionado.` : "Há dados de disco, mas sem capturas de uso no período selecionado.")
         : "A máquina selecionada não possui capturas de disco disponíveis.";
-    } catch (erro) { feedback.textContent = erro.message; }
+    } catch (erro) { feedback.textContent = erro.message; exportButton.disabled = true; }
+  }
+
+  function sincronizarControlesRelatorio() {
+    const enviarSlack = reportDialog.querySelector('[name="disk-report-destination"]:checked')?.value === "slack";
+    reportAction.textContent = enviarSlack ? "Enviar pelo Slack" : "Baixar PDF";
+    reportAction.disabled = reportBusy;
+    closeReportButtons.forEach(button => { button.disabled = reportBusy; });
+    reportDestinations.forEach(input => { input.disabled = reportBusy; });
+  }
+
+  function abrirRelatorio() {
+    if (!reportSnapshot || reportBusy || exportButton.disabled) return;
+    reportDialog.querySelector('[name="disk-report-destination"][value="download"]').checked = true;
+    document.querySelector("#report-machine").textContent = reportSnapshot.hostname;
+    document.querySelector("#report-reference").textContent = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(new Date(reportSnapshot.referencia));
+    reportFeedback.textContent = "";
+    sincronizarControlesRelatorio();
+    reportDialog.showModal();
+  }
+
+  async function exportarRelatorio() {
+    if (!reportSnapshot || reportBusy) return;
+    const snapshot = reportSnapshot;
+    const enviarSlack = reportDialog.querySelector('[name="disk-report-destination"]:checked')?.value === "slack";
+    reportBusy = true;
+    sincronizarControlesRelatorio();
+    reportDialog.setAttribute("aria-busy", "true");
+    reportFeedback.textContent = enviarSlack ? "Gerando e enviando PDF pelo Slack..." : "Gerando PDF...";
+    try {
+      const params = new URLSearchParams({ referencia: snapshot.referencia });
+      const resposta = await fetch(`/relatorios/disco/${encodeURIComponent(snapshot.maquina)}${enviarSlack ? "/slack" : ""}?${params}`, {
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({})
+      });
+      if (!resposta.ok) {
+        const erro = await resposta.json().catch(() => ({}));
+        throw new Error(erro.mensagem || "Não foi possível gerar o relatório.");
+      }
+      if (enviarSlack) {
+        const dados = await resposta.json().catch(() => null);
+        if (!dados || dados.mensagem !== "Relatório enviado pelo Slack.") throw new Error("Não foi possível confirmar o envio. Confira o canal Slack antes de tentar novamente.");
+        reportFeedback.textContent = dados.mensagem;
+        return;
+      }
+      if (!resposta.headers.get("content-type")?.includes("application/pdf")) throw new Error("Resposta inválida do servidor.");
+      const url = URL.createObjectURL(await resposta.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "relatorio-disco.pdf";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      reportDialog.close();
+    } catch (erro) {
+      reportFeedback.textContent = enviarSlack && erro instanceof TypeError
+        ? "Falha de comunicação. Confira o canal Slack antes de tentar novamente."
+        : erro.message;
+    } finally {
+      reportBusy = false;
+      sincronizarControlesRelatorio();
+      reportDialog.removeAttribute("aria-busy");
+    }
   }
 
   async function iniciar() {
@@ -213,6 +287,11 @@
   }
 
   machineSelect.addEventListener("change", carregarDados);
+  exportButton.addEventListener("click", abrirRelatorio);
+  reportAction.addEventListener("click", exportarRelatorio);
+  closeReportButtons.forEach(button => button.addEventListener("click", () => { if (!reportBusy) reportDialog.close(); }));
+  reportDialog.addEventListener("cancel", evento => { if (reportBusy) evento.preventDefault(); });
+  reportDestinations.forEach(input => input.addEventListener("change", sincronizarControlesRelatorio));
   iniciar();
   agendarAtualizacaoDiaria();
 })();
