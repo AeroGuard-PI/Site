@@ -36,10 +36,10 @@ function montar(dados, { company, issuedBy }) {
         recommendations.push({ classification: 'Conferir a interface', severity: 'warning', text: 'Localize as ocorrências no gráfico e confira os contadores da interface e os registros do sistema no mesmo horário.' });
     }
     if (!recommendations.length) recommendations.push({ classification: 'Acompanhamento', severity: 'info', text: 'Use os picos de tráfego e pacotes para localizar os horários a investigar. Um pico isolado não identifica saturação nem ataque.' });
-    const limitations = ['Horários do relatório em UTC. RX indica recebimento; TX, envio.',
-        'As conexões e filas TCP pertencem à máquina inteira; o tráfego e os pacotes pertencem à interface selecionada.',
-        'Médias, volumes e cobertura consideram somente os intervalos com duração registrada. Cobertura não representa disponibilidade da rede.',
-        'Os contadores locais não medem latência nem perda de ponta a ponta e não identificam, sozinhos, um ataque.',
+    const limitations = ['Horários em UTC. RX: recebimento; TX: envio.',
+        'TCP: máquina inteira. Tráfego e pacotes: interface selecionada.',
+        'Médias, volumes e cobertura usam os intervalos coletados. Cobertura não mede disponibilidade da rede.',
+        'Os contadores locais não medem latência ou perda entre máquinas e não confirmam ataques.',
         ...dados.observacoes];
     if (k.coberturaPct == null) limitations.push('O histórico básico contém Mbps, sem duração dos intervalos. Cobertura, médias e volumes não estão disponíveis.');
     const ocorrencias = dados.ocorrencias;
@@ -71,17 +71,16 @@ function montar(dados, { company, issuedBy }) {
                 ['Erros registrados', k.errosRx, k.errosTx], ['Descartes registrados', k.descartesRx, null]
             ]),
             tabela('network-tcp', 'Conexões e filas TCP — máquina inteira', ['Indicador', 'Registro'], [
-                ['Conexões estabelecidas', t.estabelecidas], ['Conexões incompletas (SYN-RECV)', t.synRecebidos],
-                ['Pico de SYN-RECV', t.picoSyn], ['Descartes (ListenDrops)', t.descartes], ['Fila excedida (ListenOverflows)', t.filaExcedida],
+                ['Conexões estabelecidas', t.estabelecidas], ['SYN-RECV: atual / pico', t.synRecebidos == null && t.picoSyn == null ? null : `${numero(t.synRecebidos)} / ${numero(t.picoSyn)}`],
+                 ['Descartes (ListenDrops)', t.descartes], ['Fila excedida (ListenOverflows)', t.filaExcedida],
                 ['Respostas com SYN cookies', t.synCookies], ['Última leitura TCP', t.coletadoEm]
             ]),
             tabela('network-occurrences', 'Ocorrências de rede', ['Horário UTC', 'Origem', 'Registro', 'Quantidade'],
                 ocorrencias.map(o => [iso(o.instante), o.origem, o.descricao, o.quantidade])),
-            tabela('network-collection', 'Dados da coleta', ['Indicador', 'Registro'], [
-                ['Última medição de tráfego', k.ultimoColetadoEm],
-                ['Estado da interface', k.estado && k.estadoEm ? `${k.estado} · ${iso(k.estadoEm)}` : k.estado],
-                ['Intervalos usados nos totais', k.intervalosValidos], ['Tempo observado (segundos)', k.duracaoObservadaSegundos]
-            ])
+            tabela('network-collection', 'Dados da coleta', ['Última medição de tráfego', 'Estado da interface', 'Intervalos válidos', 'Tempo observado (s)'], [[
+                k.ultimoColetadoEm, k.estado && k.estadoEm ? `${k.estado} · ${iso(k.estadoEm)}` : k.estado,
+                k.intervalosValidos, k.duracaoObservadaSegundos
+            ]])
         ], limitations,
         extensions: { 'aeroguard.redes': { interface: selecao.interface, totalOccurrences: dados.totalOcorrencias } }
     };
