@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151c26">
+  <meta name="color-scheme" content="dark">
+  <title>Análise de Disco | AeroGuard</title>
+  <link rel="icon" href="assets/brand/aeroguard-vertical.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+  <link rel="stylesheet" href="css/maquinas.css">
+  <link rel="stylesheet" href="css/disco.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js" defer></script>
+  <script src="js/auth.js" defer></script>
+  <script src="js/disco.js" defer></script>
+</head>
+<body class="dashboard-page">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-library" aria-hidden="true">
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.01A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 1v4m6-4v4M9 19v4M15 19v4M1 9h4m-4 6h4m14-6h4m-4 6h4"/></symbol>
+    <symbol id="i-hard-drive" viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5zM3 14h18M7 17.5h.01M11 17.5h.01"/></symbol>
+    <symbol id="i-trending-up" viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4m4-4v4m4-4v4m4-4v4M6 3v3m4-3v3m4-3v3m4-3v3M6 18v3m4-3v3m4-3v3m4-3v3"/></symbol>
+    <symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></symbol>
+  </svg>
+  <div class="dashboard-layout">
+    <aside class="dash__sidebar" aria-label="Menu principal">
+      <div class="sidebar__top">
+        <a class="dashboard-brand" href="index.html" aria-label="AeroGuard — página inicial"><img src="assets/brand/aeroguard-vertical.svg" alt="AeroGuard" width="887" height="887"></a>
+        <span class="dash__espacador" aria-hidden="true"></span>
+        <nav class="dashboard-nav" aria-label="Navegação da dashboard">
+          <a href="dashboard.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-server"/></svg><span>Visão Geral</span></a>
+          <a href="maquinas.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-settings"/></svg><span>Máquinas</span></a>
+          <a href="cpu.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-cpu"/></svg><span>Análise de CPU</span></a>
+          <a href="disco.html" class="dash__nav-item is-active" aria-current="page"><svg class="icon icon--20" aria-hidden="true"><use href="#i-hard-drive"/></svg><span>Análise de Disco</span></a>
+          <a href="memoria.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-memory"/></svg><span>Análise de RAM</span></a>
+          <a href="analise-preditiva.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-trending-up"/></svg><span>Análise Preditiva</span></a>
+          <a href="cadastro-funcionarios.html" class="dash__nav-item" data-admin-only hidden><svg class="icon icon--20" aria-hidden="true"><use href="#i-user-plus"/></svg><span>Usuários</span></a>
+        </nav>
+      </div>
+      <div class="sidebar__bottom"><span class="dash__espacador" aria-hidden="true"></span><div class="sidebar-user"><div class="sidebar-user__info"><span class="sidebar-user__role">Logado como:</span><span class="sidebar-user__name" data-user-name>Usuário</span></div></div><a href="index.html" class="btn btn--secondary btn--logout">Sair</a><p>© AeroGuard - 2026</p></div>
+    </aside>
+    <main class="dashboard-main" id="conteudo">
+      <header class="dashboard-header"><div class="dashboard-header__host"><p class="mono-label">Monitoramento</p><h1>Análise de Disco</h1><p>Acompanhe espaço disponível, cache, ocupação de pastas e a tendência de uso.</p></div><button class="btn cpu-export-btn" id="export-report" type="button" disabled>Exportar relatório</button></header>
+      <section class="dashboard-servers disk-machine-selector" aria-label="Seleção de servidor">
+        <div class="grid panel panel--wide">
+          <div class="content"><p class="mono-label">Servidor selecionado:</p><h2 class="dash__host" data-machine-title>Carregando servidor...</h2><p class="panel__meta" id="disk-feedback" aria-live="polite">Carregando dados...</p></div>
+          <div class="disk-selector-controls"><select id="machine-select" aria-label="Selecionar servidor"><option value="">Carregando servidores...</option></select></div>
+        </div>
+      </section>
+      <section class="dashboard-kpis" aria-label="Indicadores de disco"><dl class="kpis disk-kpis">
+        <div class="kpi"><dt class="kpi__label">Espaço livre <span class="disk-kpi-total" id="free-total">Total est.: —</span></dt><dd class="kpi__value" id="free-value">—</dd><dd class="kpi__delta" id="free-info">Aguardando captura</dd></div>
+        <div class="kpi"><dt class="kpi__label">Cache em disco</dt><dd class="kpi__value" id="cache-value">—</dd><dd class="kpi__delta" id="cache-info">Aguardando captura</dd></div>
+        <div class="kpi"><dt class="kpi__label">Taxa de transferência</dt><dd class="kpi__value" id="transfer-value">—</dd><dd class="kpi__delta" id="transfer-info">Aguardando captura</dd></div>
+      </dl></section>
+      <div class="disk-workspace">
+        <div class="dashboard-grid disk-charts">
+          <section class="panel disk-folder-ranking-panel"><div class="panel__head"><h2 class="panel__title">Pastas mais utilizadas</h2><span class="panel__meta">Top 5</span></div><div class="disk-folder-ranking__columns" aria-hidden="true"><span>Posição</span><span>Pasta</span><span>Tamanho (MB)</span></div><ol class="disk-folder-ranking" id="folder-ranking" aria-label="Ranking das cinco pastas que mais ocupam espaço"><li class="text-muted">Aguardando capturas de pastas...</li></ol></section>
+          <section class="panel"><div class="panel__head"><h2 class="panel__title">Uso real e previsão de disco</h2><div class="disk-chart-controls"><span class="panel__meta" id="trend-meta">Carregando dias...</span></div></div><div class="disk-legend"><span><i class="disk-legend__actual"></i>Uso real (passado)</span><span><i class="disk-legend__trend"></i>Previsão (próximos 10 dias)</span></div><div class="timeseries"><canvas id="trend-chart" aria-label="Uso diário real do disco e previsão de uso para os próximos dez dias"></canvas></div></section>
+        </div>
+        <div class="dashboard-grid disk-lower-grid">
+          <section class="panel disk-alert-panel"><div class="panel__head"><h2 class="panel__title">Histórico de alertas</h2><span class="panel__meta" id="alert-meta">No período</span></div><ul class="alerts" id="disk-alerts"><li class="text-muted">Carregando alertas...</li></ul></section>
+        </div>
+      </div>
+    </main>
+  </div>
+  <dialog class="discretizacao-dialog disk-report-dialog" id="report-dialog" aria-labelledby="report-dialog-title"><div class="discretizacao-dialog__content"><p class="mono-label">Relatório operacional</p><button class="report-close" type="button" data-close-report aria-label="Fechar">×</button><h2 class="discretizacao-dialog__title" id="report-dialog-title">Exportar análise de disco</h2><div class="report-context-grid report-context-card"><div><b>Máquina</b><span id="report-machine"></span></div><div><b>Período</b><span id="report-period">Últimos 30 dias</span></div><div><b>Referência</b><span id="report-reference"></span></div></div><p class="report-method-title">Método de exportação</p><label class="report-option"><span class="report-option-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 11v6m-3-3 3 3 3-3" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><input type="radio" name="disk-report-destination" value="download" checked><span><b>Baixar PDF</b><br>Salve o relatório no dispositivo.</span></label><label class="report-option"><span class="report-option-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4m5-5a2 2 0 1 0 0-4 2 2 0 0 0 0 4m5 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4M9 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4m6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><input type="radio" name="disk-report-destination" value="slack"><span><b>Enviar pelo Slack</b><br>Envie o PDF ao canal autorizado da empresa.</span></label><p id="report-feedback" role="status" aria-live="polite"></p><div class="report-footer"><div class="discretizacao-dialog__actions"><button class="btn btn--secondary" type="button" data-close-report>Cancelar</button><button class="btn btn--filled" type="button" id="download-report">Baixar PDF</button></div></div></div></dialog>
+</body>
+</html>

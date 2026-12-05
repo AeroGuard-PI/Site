@@ -228,4 +228,84 @@ function exposicaoRisco24hEmpresa(empresaId) {
     return database.executar(instrucaoSql, [empresaId, empresaId, empresaId]);
 }
 
-module.exports = { listarMaquinas, ultimasMetricas, seriePorComponente, disponibilidadePorEmpresa, alertasRecentes, maximosHistoricos, serieCpu, limitesCpu, alertasCpu, previsoesPorEmpresa, serieMinutoPorMaquina, exposicaoRisco24hEmpresa };
+function resumoDisco(empresaId, maquinaId) {
+    return database.executar(`SELECT cp.tipo, cp.descricao, cp.valor, cp.unidade_medida AS unidade, cp.data_hora
+        FROM captura cp JOIN maquina m ON m.id = cp.maquina_id
+        JOIN componentes c ON c.id = cp.componentes_id
+        WHERE m.fkEmpresa = ? AND m.id = ? AND cp.tipo IN ('Disco Livre', 'Cache')
+        AND UPPER(c.nome) = 'DISCO'
+        AND cp.data_hora = (SELECT MAX(c2.data_hora) FROM captura c2
+            JOIN componentes c2c ON c2c.id = c2.componentes_id
+            WHERE c2.maquina_id = cp.maquina_id AND c2.tipo = cp.tipo AND UPPER(c2c.nome) = 'DISCO')
+        ORDER BY cp.tipo`, [empresaId, maquinaId]);
+}
+
+function taxaTransferenciaDisco(empresaId, maquinaId) {
+    return database.executar(`SELECT cp.tipo, cp.descricao, cp.valor, cp.unidade_medida AS unidade, cp.data_hora
+        FROM captura cp
+        JOIN maquina m ON m.id = cp.maquina_id
+        JOIN componentes c ON c.id = cp.componentes_id
+        WHERE m.fkEmpresa = ? AND m.id = ?
+            AND cp.tipo = 'Taxa de transferência'
+            AND cp.descricao IN ('Leitura', 'Escrita')
+            AND UPPER(c.nome) = 'DISCO'
+            AND cp.data_hora = (
+                SELECT MAX(c2.data_hora)
+                FROM captura c2
+                JOIN componentes c2c ON c2c.id = c2.componentes_id
+                WHERE c2.maquina_id = cp.maquina_id
+                    AND c2.tipo = 'Taxa de transferência'
+                    AND c2.descricao = cp.descricao
+                    AND UPPER(c2c.nome) = 'DISCO'
+            )
+        ORDER BY cp.descricao`, [empresaId, maquinaId]);
+}
+
+function serieDisco(empresaId, maquinaId, dataInicial, dataFinal) {
+    var filtroFinal = dataFinal ? " AND cp.data_hora <= ?" : "";
+    var parametros = dataFinal
+        ? [empresaId, maquinaId, dataInicial, dataFinal]
+        : [empresaId, maquinaId, dataInicial];
+    return database.executar(`SELECT cp.valor, cp.data_hora
+        FROM captura cp JOIN maquina m ON m.id = cp.maquina_id
+        JOIN componentes c ON c.id = cp.componentes_id
+        WHERE m.fkEmpresa = ? AND m.id = ? AND UPPER(c.nome) = 'DISCO'
+            AND cp.tipo = 'Uso Disco' AND cp.unidade_medida = '%' AND cp.data_hora >= ?${filtroFinal}
+        ORDER BY cp.data_hora ASC, cp.id ASC`, parametros);
+}
+
+function pastasDisco(empresaId, maquinaId) {
+    return database.executar(`SELECT cp.descricao, cp.valor, cp.unidade_medida AS unidade, cp.data_hora
+        FROM captura cp JOIN maquina m ON m.id = cp.maquina_id
+        JOIN componentes c ON c.id = cp.componentes_id
+        WHERE m.fkEmpresa = ? AND m.id = ? AND cp.tipo = 'Pasta'
+        AND UPPER(c.nome) = 'DISCO'
+        AND cp.data_hora = (SELECT MAX(c2.data_hora) FROM captura c2
+            JOIN componentes c2c ON c2c.id = c2.componentes_id
+            WHERE c2.maquina_id = cp.maquina_id AND c2.tipo = 'Pasta' AND UPPER(c2c.nome) = 'DISCO')
+        ORDER BY cp.valor DESC, cp.descricao ASC`, [empresaId, maquinaId]);
+}
+
+function alertasDisco(empresaId, maquinaId, dataInicial) {
+    return database.executar(`SELECT data_hora, nivel_alerta, limite, valor, unidade
+        FROM (
+            SELECT ha.data_hora, d.nivel_alerta, d.limite, cp.valor,
+                cp.unidade_medida AS unidade, ha.id,
+                ROW_NUMBER() OVER (
+                    PARTITION BY FLOOR(UNIX_TIMESTAMP(ha.data_hora) / 300)
+                    ORDER BY ha.data_hora DESC, ha.id DESC
+                ) AS posicao_intervalo
+            FROM historico_alerta ha
+            JOIN captura cp ON cp.id = ha.maquina_captura_id
+            JOIN maquina m ON m.id = cp.maquina_id
+            JOIN componentes c ON c.id = cp.componentes_id
+            JOIN discretizacao d ON d.id = ha.discretizacao_id
+            WHERE m.fkEmpresa = ? AND m.id = ? AND UPPER(c.nome) = 'DISCO'
+                AND cp.tipo = 'Uso Disco' AND ha.data_hora >= ?
+        ) intervalos_alerta
+        WHERE posicao_intervalo = 1
+        ORDER BY data_hora DESC, id DESC
+        LIMIT 3`, [empresaId, maquinaId, dataInicial]);
+}
+
+module.exports = { listarMaquinas, ultimasMetricas, seriePorComponente, disponibilidadePorEmpresa, alertasRecentes, maximosHistoricos, serieCpu, limitesCpu, alertasCpu, previsoesPorEmpresa, serieMinutoPorMaquina, exposicaoRisco24hEmpresa, resumoDisco, taxaTransferenciaDisco, serieDisco, pastasDisco, alertasDisco };

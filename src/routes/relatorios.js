@@ -5,4 +5,6 @@ router.post('/cpu/:maquinaId',auth.exigir,auth.exigirMaquina,controller.cpu);
 router.get('/preditiva/:maquinaId',auth.exigir,auth.exigirMaquina,controller.preditiva);
 router.post('/preditiva/:maquinaId/slack',auth.exigir,auth.exigirMaquina,controller.preditivaSlack);
 router.post('/preditiva/:maquinaId',auth.exigir,auth.exigirMaquina,controller.preditiva);
+router.post('/disco/:maquinaId/slack',auth.exigir,auth.exigirMaquina,controller.discoSlack);
+router.post('/disco/:maquinaId',auth.exigir,auth.exigirMaquina,controller.disco);
 module.exports=router;

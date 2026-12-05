@@ -564,4 +564,32 @@ function acionarSlackPreditiva(req, res) {
     });
 }
 
-module.exports = { dashboard, visaoGeral, analiseCpu, preditiva, acionarSlackPreditiva, gerarProjecao2h, montarExposicao24h, resumirMaquina, compararMaquinasNoRanking, enriquecerFrota };
+function analiseDisco(req, res) {
+    var empresaId = Number(req.params.empresaId);
+    var maquinaId = Number(req.query.maquinaId);
+    var periodo = req.query.periodo || "24h";
+    var horas = { "24h": 24, "7d": 168, "30d": 720 }[periodo];
+    if (!empresaValida(empresaId) || !idMaquinaValido(req.query.maquinaId) || !maquinaId || !horas) {
+        return res.status(400).json({ mensagem: "Selecione uma máquina e um período válidos." });
+    }
+    var dataInicial = new Date(Date.now() - horas * 60 * 60 * 1000);
+    monitoramentoModel.listarMaquinas(empresaId).then(function (maquinas) {
+        if (!maquinas.some(function (maquina) { return Number(maquina.id) === maquinaId; })) {
+            return res.status(404).json({ mensagem: "Máquina não encontrada para esta empresa." });
+        }
+        return Promise.all([
+            monitoramentoModel.resumoDisco(empresaId, maquinaId),
+            monitoramentoModel.taxaTransferenciaDisco(empresaId, maquinaId),
+            monitoramentoModel.serieDisco(empresaId, maquinaId, dataInicial),
+            monitoramentoModel.pastasDisco(empresaId, maquinaId),
+            monitoramentoModel.alertasDisco(empresaId, maquinaId, dataInicial)
+        ]).then(function (resultados) {
+            res.json({ maquinas: maquinas, maquinaSelecionada: maquinaId, periodo: periodo, resumo: resultados[0], transferencias: resultados[1], serie: resultados[2], pastas: resultados[3], alertas: resultados[4] });
+        });
+    }).catch(function (erro) {
+        console.error(erro);
+        res.status(500).json({ mensagem: "Não foi possível consultar os dados de disco." });
+    });
+}
+
+module.exports = { dashboard, visaoGeral, analiseCpu, preditiva, acionarSlackPreditiva, gerarProjecao2h, montarExposicao24h, resumirMaquina, compararMaquinasNoRanking, enriquecerFrota, analiseDisco };

@@ -4,6 +4,7 @@ const usuarios = require('../models/usuarioModel');
 const pdf = require('../services/reportPdfService');
 const cpuReport = require('../services/cpuReportService');
 const preditivaReport = require('../services/preditivaReportService');
+const diskReport = require('../services/diskReportService');
 const slack = require('../services/slackReportService');
 let ocupado = false;
 
@@ -126,4 +127,54 @@ async function gerarPreditiva(req, res, enviarSlack) {
 }
 function preditiva(req, res) { return gerarPreditiva(req, res, false); }
 function preditivaSlack(req, res) { return gerarPreditiva(req, res, true); }
-module.exports = { cpu, cpuSlack, preditiva, preditivaSlack };
+
+async function gerarDisco(req, res, enviarSlack) {
+    let fim = req.query.referencia ? new Date(req.query.referencia) : new Date();
+    if (!Number.isFinite(fim.getTime()) || fim.getTime() > Date.now() + 5 * 60 * 1000) {
+        return res.status(400).json({ mensagem: 'A referência do relatório é inválida.' });
+    }
+    if (enviarSlack) res.set('Cache-Control', 'no-store');
+    if (ocupado) return res.status(503).set('Retry-After', '5').json({ mensagem: 'Gerador ocupado. Tente novamente.' });
+    ocupado = true;
+    try {
+        const { id, empresaId } = req.usuarioAutenticado;
+        const maquina = { id: Number(req.maquinaAutorizada.id), hostname: req.maquinaAutorizada.hostname };
+        const inicio = new Date(fim.getTime() - 30 * 24 * 60 * 60 * 1000);
+        const [emissor] = await usuarios.identificarEmissor(id, empresaId);
+        if (!emissor) return res.status(403).json({ mensagem: 'Emissor não autorizado.' });
+        const canal = enviarSlack ? await slack.resolverDestino(empresaId) : null;
+        const [resumo, transferencias, serie, pastas] = await Promise.all([
+            monitoramento.resumoDisco(empresaId, maquina.id),
+            monitoramento.taxaTransferenciaDisco(empresaId, maquina.id),
+            monitoramento.serieDisco(empresaId, maquina.id, inicio, fim),
+            monitoramento.pastasDisco(empresaId, maquina.id)
+        ]);
+        const payload = diskReport.montar({
+            empresa: { id: Number(emissor.empresaId), name: emissor.empresaNome },
+            emissor: { id: Number(emissor.id), name: emissor.nome },
+            maquina, resumo, transferencias, serie, pastas, inicio, fim
+        });
+        const buffer = await pdf.generateReportPdf(payload);
+        if (enviarSlack) {
+            await slack.enviar({ empresaId, canal, pdf: buffer, filename: 'relatorio-disco.pdf', title: 'Relatório de Disco — AeroGuard' });
+            auditoria(req, 'sucesso', 'SLACK_SENT', 'Disco');
+            return res.status(200).json({ mensagem: 'Relatório enviado pelo Slack.' });
+        }
+        return res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="relatorio-disco.pdf"', 'Cache-Control': 'no-store' }).send(buffer);
+    } catch (error) {
+        if (enviarSlack) {
+            auditoria(req, 'falha', error?.slackReportError ? error.code : 'REPORT_FAILED', 'Disco');
+            if (error?.slackReportError) {
+                if (error.retryAfter) res.set('Retry-After', String(error.retryAfter));
+                return res.status(error.status).json({ mensagem: error.message, codigo: error.code });
+            }
+        }
+        if (error?.code === 'REPORT_BUSY') return res.status(503).set('Retry-After', '5').json({ mensagem: 'Gerador ocupado. Tente novamente.' });
+        console.error('Falha na geração do relatório de disco:', error);
+        return res.status(500).json({ mensagem: 'Não foi possível gerar o relatório de disco.' });
+    } finally { ocupado = false; }
+}
+function disco(req, res) { return gerarDisco(req, res, false); }
+function discoSlack(req, res) { return gerarDisco(req, res, true); }
+
+module.exports = { cpu, cpuSlack, preditiva, preditivaSlack, disco, discoSlack };
