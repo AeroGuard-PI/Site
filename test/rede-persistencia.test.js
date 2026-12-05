@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { analisarRede } = require('../src/models/analiseRede');
 
-test('detalhes na captura preservam volume, erros, milissegundos e isolamento', {
+test('coleta detalhada preserva histórico básico e indicadores gerais', {
     skip: process.env.AEROGUARD_TEST_DB !== 'true'
 }, async t => {
     const mysql = require('mysql2');
@@ -47,7 +47,29 @@ test('detalhes na captura preservam volume, erros, milissegundos e isolamento', 
     const inserir = values => database.executar(`INSERT INTO captura
         (tipo, valor, data_hora, unidade_medida, maquina_id, componentes_id,
         configuracao_maquina_maquina_id, configuracao_maquina_componentes_id, descricao) VALUES ?`, [values]);
+    await inserir([5000, 10000].flatMap(deslocamentoMs => [
+        linha('Download - ', 0.02, 'Mbps', inicio + deslocamentoMs),
+        linha('Upload - ', 0.004, 'Mbps', inicio + deslocamentoMs)
+    ]));
+    const monitoramento = require('../src/models/monitoramentoModel');
+    const { consultarRede } = require('../src/controllers/redeController');
+    const selecao = { maquinaId: String(maquinaId), interface: 'eth0', periodo: '1h' };
+    const basica = await consultarRede(empresa.id, selecao);
+    assert.equal(basica.fonte, 'BASICA');
+    assert.equal(basica.indicadores.picoRx, 0.02);
+    assert.equal(basica.indicadores.volumeRxBytes, null);
+    assert.equal(basica.indicadores.errosRx, null);
+    const ultimasAntes = await monitoramento.ultimasMetricas(empresa.id, maquinaId);
+    const maximosAntes = await monitoramento.maximosHistoricos(empresa.id);
+    assert.equal(ultimasAntes.length, 1);
+    assert.equal(ultimasAntes[0].unidade, 'Mbps');
     await inserir(rows);
+    await inserir([linha('RX pps - ', 50000, 'pps', inicio + 10000),
+        ['TCP SYN-RECV', 10000, horario(inicio + 10000), 'conexoes', maquinaId, componente.id, cfg, cfg, null]]);
+    assert.deepEqual(await monitoramento.ultimasMetricas(empresa.id, maquinaId), ultimasAntes);
+    assert.deepEqual(await monitoramento.maximosHistoricos(empresa.id), maximosAntes);
+    assert.equal((await consultarRede(empresa.id, selecao)).fonte, 'AMPLIADA');
+    assert.equal((await consultarRede(empresa.id, { ...selecao, fonte: 'basica' })).fonte, 'BASICA');
     assert.equal(await model.possuiDetalhesRede(empresa.id), true);
     const interfaces = await model.interfacesRede(empresa.id, true);
     const atual = interfaces.find(i => i.maquinaId === maquinaId && i.interface === 'eth0');
