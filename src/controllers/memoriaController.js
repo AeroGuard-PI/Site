@@ -434,8 +434,7 @@ function calcularIndicadores(metricas, limiteAlerta, regressao, cotacaoDolar) {
             margemProcessos = 0;
             mensagemMargem = "O uso atual atingiu ou ultrapassou o limite de alerta; não há margem positiva estimada.";
         } else {
-            var processosNoAlerta = (alerta - intercepto) / inclinacao;
-            var margemCalculada = processosNoAlerta - processosAtuais;
+            var margemCalculada = (alerta - usoAtual) / inclinacao;
             if (margemCalculada > 0) {
                 margemProcessos = Math.floor(margemCalculada);
                 mensagemMargem = margemProcessos > 0
@@ -444,7 +443,7 @@ function calcularIndicadores(metricas, limiteAlerta, regressao, cotacaoDolar) {
                 if (margemProcessos === 0) mensagemMargem = "A margem calculada é inferior a um processo adicional.";
             } else {
                 margemProcessos = 0;
-                mensagemMargem = "A regressão indica que o limite já foi atingido; não há margem positiva estimada.";
+                mensagemMargem = "A margem calculada é inferior a um processo adicional.";
             }
         }
     }

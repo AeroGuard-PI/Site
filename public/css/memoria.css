@@ -26,14 +26,15 @@
 
 .dashboard-page .memoria-overview-grid {
   grid-template-columns: minmax(0, 1.8fr) minmax(17rem, 1fr);
-  align-items: start;
+  align-items: stretch;
 }
 
 .dashboard-page .memoria-ram-stack {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 0.75rem;
   min-width: 0;
-  align-content: start;
+  min-height: 0;
 }
 
 .dashboard-page .memoria-chart-panel,
@@ -45,7 +46,11 @@
 
 .dashboard-page .memoria-capacity-panel {
   display: grid;
-  gap: 0.9rem;
+  flex: 1;
+  gap: 1rem;
+  padding-top: 1.1rem;
+  padding-bottom: 1.1rem;
+  align-content: space-between;
 }
 
 .dashboard-page .memoria-capacity-title {
@@ -142,7 +147,7 @@
   align-items: baseline;
   gap: 0.75rem;
   color: var(--fg);
-  font-size: 0.8rem;
+  font-size: 0.9rem;
 }
 
 .dashboard-page .memoria-capacity-row__head strong {
@@ -251,9 +256,21 @@
   height: clamp(13rem, 24vw, 16rem);
 }
 
-.dashboard-page .memoria-chart-feedback,
-.dashboard-page .memoria-regression-feedback {
+.dashboard-page .memoria-chart-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.4rem;
   margin-top: 0.65rem;
+}
+
+.dashboard-page .memoria-chart-footer .memoria-chart-feedback,
+.dashboard-page .memoria-chart-footer .memoria-regression-feedback {
+  margin: 0;
+}
+
+.dashboard-page .memoria-chart-footer-separator {
+  flex: 0 0 auto;
 }
 
 .dashboard-page .memoria-card-group {
