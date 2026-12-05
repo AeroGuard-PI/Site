@@ -53,7 +53,7 @@ test('gráfico usa tempo real, conserva lacuna e desenha taxas abaixo de 1 Mbps'
     assert.equal(chart.labels[0], inicio);
     assert.equal(chart.labels.at(-1), fim);
     assert.ok(chart.series[0].values.slice(1, -1).includes(null));
-    const svg = pdf.buildDefinition(p).content.find(c => c.svg)?.svg;
+    const svg = pdf.buildDefinition(p).content.flatMap(c => c.stack || [c]).find(c => c.svg)?.svg;
     assert.ok(svg);
     assert.match(svg, /0,016/);
     const circles = [...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="1.7" fill="#023774"/g)];

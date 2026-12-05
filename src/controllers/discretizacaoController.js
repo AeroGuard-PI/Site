@@ -1,31 +1,77 @@
 var model = require("../models/discretizacaoModel");
-function idOk(v) { return Number.isInteger(Number(v)) && Number(v) > 0; }
+
+function idOk(valor) {
+    return Number.isInteger(Number(valor)) && Number(valor) > 0;
+}
+
 function erro(res, e) {
-  if (e.codigo === "ASSOCIACAO_NAO_ENCONTRADA" || e.codigo === "CONFIGURACAO_NAO_ENCONTRADA") return res.status(404).json({ mensagem: "Configuração ou componente não encontrado para esta empresa." });
-  if (e.codigo === "JA_CONFIGURADA") return res.status(409).json({ mensagem: "Este componente já possui limites configurados." });
-  console.error(e);
-  return res.status(500).json({ mensagem: "Não foi possível concluir a operação." });
+    if (e && e.codigo === "ASSOCIACAO_NAO_ENCONTRADA") {
+        return res.status(404).json({ mensagem: "Configuração ou componente não encontrado para esta empresa." });
+    }
+    console.error(e);
+    return res.status(500).json({ mensagem: "Não foi possível concluir a operação." });
 }
-function limites(req) {
-  var a = req.body.limiteAlerta, c = req.body.limiteCritico;
-  if (!Number.isInteger(a) || !Number.isInteger(c) || a < 0 || c > 100 || a >= c) return null;
-  return [a, c];
+
+function limitesValidos(req) {
+    var alerta = Number(req.body.limiteAlerta);
+    var critico = Number(req.body.limiteCritico);
+
+    if (!Number.isInteger(alerta) || !Number.isInteger(critico)) {
+        return null;
+    }
+    if (alerta < 0 || critico > 100 || alerta >= critico) {
+        return null;
+    }
+    return { alerta: alerta, critico: critico };
 }
+
 function listarPorMaquina(req, res) {
-  if (!idOk(req.params.idMaquina) || !idOk(req.params.empresaId)) return res.status(400).json({ mensagem: "Identificador inválido." });
-  model.listarPorMaquina(Number(req.params.idMaquina), Number(req.params.empresaId)).then(r => res.json(r)).catch(e => erro(res, e));
+    if (!idOk(req.params.idMaquina) || !idOk(req.params.empresaId)) {
+        return res.status(400).json({ mensagem: "Identificador inválido." });
+    }
+    model.listarPorMaquina(Number(req.params.idMaquina), Number(req.params.empresaId))
+        .then(function (resultado) { res.json(resultado); })
+        .catch(function (e) { erro(res, e); });
 }
-function gravar(req, res, editar) {
-  var cfg = Number(editar ? req.params.configMaquinaId : req.body.configMaquinaId), emp = Number(req.body.empresaId), l = limites(req);
-  if (!idOk(cfg) || !idOk(emp)) return res.status(400).json({ mensagem: "Identificador inválido." });
-  if (!l) return res.status(400).json({ mensagem: "Informe limites inteiros de 0 a 100, com ALERTA menor que CRÍTICO." });
-  (editar ? model.editar(cfg, emp, l[0], l[1]) : model.cadastrar(cfg, emp, l[0], l[1])).then(() => res.status(200).json({ mensagem: "Limites salvos." })).catch(e => erro(res, e));
+
+function salvar(req, res) {
+    var configId = req.params.configMaquinaId;
+    if (!configId) {
+        configId = req.body.configMaquinaId;
+    }
+
+    var cfg = Number(configId);
+    var emp = Number(req.body.empresaId);
+    var limites = limitesValidos(req);
+
+    if (!idOk(cfg) || !idOk(emp)) {
+        return res.status(400).json({ mensagem: "Identificador inválido." });
+    }
+    if (!limites) {
+        return res.status(400).json({ mensagem: "Informe limites inteiros de 0 a 100, com ALERTA menor que CRÍTICO." });
+    }
+
+    model.salvar(cfg, emp, limites.alerta, limites.critico)
+        .then(function () { res.status(200).json({ mensagem: "Limites salvos." }); })
+        .catch(function (e) { erro(res, e); });
 }
-function cadastrar(req, res) { gravar(req, res, false); }
-function editar(req, res) { gravar(req, res, true); }
+
 function resetar(req, res) {
-  var cfg = Number(req.params.configMaquinaId), emp = Number(req.body.empresaId);
-  if (!idOk(cfg) || !idOk(emp)) return res.status(400).json({ mensagem: "Identificador inválido." });
-  model.resetar(cfg, emp).then(() => res.json({ mensagem: "Limites restaurados para 80% e 90%." })).catch(e => erro(res, e));
+    var cfg = Number(req.params.configMaquinaId);
+    var emp = Number(req.body.empresaId);
+
+    if (!idOk(cfg) || !idOk(emp)) {
+        return res.status(400).json({ mensagem: "Identificador inválido." });
+    }
+
+    model.salvar(cfg, emp, 80, 90)
+        .then(function () { res.json({ mensagem: "Limites restaurados para 80% e 90%." }); })
+        .catch(function (e) { erro(res, e); });
 }
-module.exports = { listarPorMaquina, cadastrar, editar, resetar };
+
+module.exports = {
+    listarPorMaquina: listarPorMaquina,
+    cadastrar: salvar,
+    editar: salvar,
+    resetar: resetar
+};

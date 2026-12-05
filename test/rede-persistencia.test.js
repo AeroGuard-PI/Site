@@ -5,6 +5,10 @@ const { analisarRede } = require('../src/models/analiseRede');
 test('detalhes na captura preservam volume, erros, milissegundos e isolamento', {
     skip: process.env.AEROGUARD_TEST_DB !== 'true'
 }, async t => {
+    const mysql = require('mysql2');
+    const criarPool = mysql.createPool;
+    let pool;
+    t.mock.method(mysql, 'createPool', config => (pool = criarPool(config)));
     const database = require('../src/database/config');
     const model = require('../src/models/redeModel');
     const [empresa] = await database.executar("SELECT id FROM empresa WHERE codigoIATA = 'GRU'");
@@ -13,9 +17,13 @@ test('detalhes na captura preservam volume, erros, milissegundos e isolamento', 
         "INSERT INTO maquina (hostname, so, macAddress, fkEmpresa) VALUES ('TESTE-INTERVALOS', 'Linux', '02:00:00:ee:dd:cc', ?)", [empresa.id]);
     const maquinaId = maquina.insertId;
     t.after(async () => {
-        await database.executar('DELETE FROM captura WHERE maquina_id = ?', [maquinaId]);
-        await database.executar('DELETE FROM configuracao_maquina WHERE maquina_captura_id = ?', [maquinaId]);
-        await database.executar('DELETE FROM maquina WHERE id = ?', [maquinaId]);
+        try {
+            await database.executar('DELETE FROM captura WHERE maquina_id = ?', [maquinaId]);
+            await database.executar('DELETE FROM configuracao_maquina WHERE maquina_captura_id = ?', [maquinaId]);
+            await database.executar('DELETE FROM maquina WHERE id = ?', [maquinaId]);
+        } finally {
+            await pool.promise().end();
+        }
     });
     const configuracao = await database.executar(
         'INSERT INTO configuracao_maquina (disponibilidade, maquina_captura_id, componentes_id) VALUES (1, ?, ?)', [maquinaId, componente.id]);
