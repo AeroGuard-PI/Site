@@ -31,6 +31,9 @@ function ultimasMetricas(empresaId, maquinaId) {
 function seriePorComponente(empresaId, maquinaId, componente, dataInicial, limite) {
     var filtros = "m.fkEmpresa = ? AND c.nome = ? AND cp.data_hora >= ?";
     var parametros = [empresaId, componente, dataInicial];
+    if (componente === "Memória") {
+        filtros += " AND cp.tipo = 'Uso Memória' AND cp.unidade_medida = '%'";
+    }
     if (maquinaId) { filtros += " AND m.id = ?"; parametros.push(maquinaId); }
     var instrucaoSql = `
         SELECT cp.valor, cp.unidade_medida AS unidade, cp.data_hora, m.hostname
