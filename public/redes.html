@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151c26">
+  <meta name="color-scheme" content="dark">
+  <title>Análise de rede | AeroGuard</title>
+  <link rel="icon" href="assets/brand/aeroguard-vertical.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+  <link rel="stylesheet" href="css/maquinas.css">
+  <link rel="stylesheet" href="css/cpu.css">
+  <link rel="stylesheet" href="css/redes.css">
+  <script src="assets/vendor/chart.umd.js" defer></script>
+  <script src="js/auth.js" defer></script>
+  <script src="js/redes.js" defer></script>
+</head>
+<body class="dashboard-page redes-page">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-library" aria-hidden="true">
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 1v4m6-4v4M9 19v4M15 19v4M1 9h4m-4 6h4m14-6h4m-4 6h4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.01A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z"/></symbol>
+    <symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></symbol>
+
+    <symbol id="i-hard-drive" viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5zM3 14h18M7 17.5h.01M11 17.5h.01"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4m4-4v4m4-4v4m4-4v4M6 3v3m4-3v3m4-3v3m4-3v3M6 18v3m4-3v3m4-3v3m4-3v3"/></symbol>
+    <symbol id="i-trending-up" viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
+  </svg>
+  <div class="dashboard-layout">
+    <aside class="dash__sidebar" aria-label="Menu principal">
+      <div class="sidebar__top">
+        <a class="dashboard-brand" href="index.html" aria-label="AeroGuard — página inicial"><img src="assets/brand/aeroguard-vertical.svg" alt="AeroGuard" width="887" height="887"></a>
+        <span class="dash__espacador" aria-hidden="true"></span>
+        <nav class="dashboard-nav" aria-label="Navegação da dashboard">
+          <a href="dashboard.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-server"/></svg><span>Visão Geral</span></a>
+          <a href="maquinas.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-settings"/></svg><span>Máquinas</span></a>
+          <a href="cpu.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-cpu"/></svg><span>Análise de CPU</span></a>
+          <a href="disco.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-hard-drive"/></svg><span>Análise de Disco</span></a>
+          <a href="memoria.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-memory"/></svg><span>Análise de RAM</span></a>
+          <a href="redes.html" class="dash__nav-item is-active" aria-current="page"><svg class="icon icon--20" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg><span>Análise de rede</span></a>
+          <a href="analise-preditiva.html" class="dash__nav-item"><svg class="icon icon--20" aria-hidden="true"><use href="#i-trending-up"/></svg><span>Análise Preditiva</span></a>
+          <a href="cadastro-funcionarios.html" class="dash__nav-item" data-admin-only hidden><svg class="icon icon--20" aria-hidden="true"><use href="#i-user-plus"/></svg><span>Usuários</span></a>
+        </nav>
+      </div>
+      <div class="sidebar__bottom">
+        <span class="dash__espacador" aria-hidden="true"></span>
+        <div class="sidebar-user"><div class="sidebar-user__info"><span class="sidebar-user__role">Logado como:</span><span class="sidebar-user__name" data-user-name>Usuário</span></div></div>
+        <a href="index.html" class="btn btn--secondary btn--logout">Sair</a>
+        <p>© AeroGuard - 2026</p>
+      </div>
+    </aside>
+    <main class="dashboard-main" id="conteudo">
+      <header class="dashboard-header">
+        <div class="dashboard-header__host"><p class="mono-label">Monitoramento</p><h1>Análise de rede</h1><p>Tráfego, pacotes e conexões da máquina monitorada.</p></div>
+        <button class="btn btn--secondary" id="export-report" type="button" disabled>Exportar relatório</button>
+      </header>
+      <section class="panel redes-filter-panel" aria-label="Filtros da análise">
+        <div class="redes-filters">
+          <label>Máquina<select id="machine-select"><option value="">Carregando máquinas...</option></select></label>
+          <label>Interface<select id="interface-select"><option value="">Selecione uma máquina</option></select></label>
+          <div class="redes-filter-actions"><button class="btn btn--secondary" id="refresh" type="button">Atualizar</button><button class="btn btn--secondary" id="pause" type="button" aria-pressed="false">Pausar atualização</button></div>
+        </div>
+        <div class="redes-context"><span id="interface-state">Último estado: —</span><span id="source">Consultando medições...</span><span id="update-time">Atualização a cada 15 s</span><span id="api-response">Consultando API...</span></div>
+        <p class="panel__meta redes-feedback" id="feedback" aria-live="polite" hidden></p>
+      </section>
+      <section class="dashboard-kpis" aria-label="Indicadores de rede">
+        <dl class="kpis redes-kpis">
+          <div class="kpi"><dt class="kpi__label">Recebimento · RX</dt><dd class="kpi__value redes-rx" id="rx-current">—</dd><dd class="kpi__delta" id="rx-peak">Pico no período: —</dd><dd class="kpi__delta" id="rx-secondary">Pacotes: —</dd><dd class="redes-peak-action"><button class="btn btn--secondary" id="rx-peak-time" type="button" disabled>Ver pico RX</button></dd></div>
+          <div class="kpi"><dt class="kpi__label">Envio · TX</dt><dd class="kpi__value redes-tx" id="tx-current">—</dd><dd class="kpi__delta" id="tx-peak">Pico no período: —</dd><dd class="kpi__delta" id="tx-secondary">Pacotes: —</dd><dd class="redes-peak-action"><button class="btn btn--secondary" id="tx-peak-time" type="button" disabled>Ver pico TX</button></dd></div>
+          <div class="kpi"><dt class="kpi__label">Erros e descartes registrados</dt><dd class="redes-counters"><span>Erros de recepção <strong id="rx-errors">—</strong></span><span>Erros de envio <strong id="tx-errors">—</strong></span><span>Descartes na recepção <strong id="rx-drops">—</strong></span></dd><dd class="kpi__delta" id="counter-note">Totais nos trechos acompanhados</dd></div>
+          <div class="kpi"><dt class="kpi__label" id="freshness-label">Última medição coletada</dt><dd class="kpi__value" id="freshness">—</dd><dd class="kpi__delta" id="capture-time">Sem medição no período</dd></div>
+        </dl>
+      </section>
+      <section class="panel redes-traffic-panel">
+        <div class="panel__head"><h2 class="panel__title" id="traffic-title">Tráfego ao longo do tempo</h2><div class="segmented" role="group" aria-label="Período da análise"><button type="button" data-period="1h" class="is-active" aria-pressed="true">1h</button><button type="button" data-period="6h" aria-pressed="false">6h</button><button type="button" data-period="24h" aria-pressed="false">24h</button><button type="button" data-period="7d" aria-pressed="false">7d</button></div></div>
+        <div class="segmented redes-measure" role="group" aria-label="Métrica do gráfico"><button type="button" data-measure="trafego" class="is-active" aria-pressed="true">Tráfego · Mbps</button><button type="button" data-measure="pacotes" aria-pressed="false">Pacotes · pps</button></div>
+        <p class="panel__meta redes-help" id="traffic-meta">Selecione uma máquina e uma interface.</p>
+        <p class="panel__meta redes-help" id="traffic-observed">Consultando tempo observado...</p>
+        <div class="redes-focus" id="focus-info" hidden><span id="focus-label">Trecho da ocorrência selecionada</span><button class="btn btn--secondary" id="reset-window" type="button">Voltar ao período atual</button></div>
+        <div class="timeseries redes-timeseries"><canvas id="traffic-chart" aria-label="Histórico de recepção e transmissão em Mbps" role="img"></canvas></div>
+        <p class="redes-empty" id="traffic-empty" hidden>Não há taxas registradas neste período.</p>
+      </section>
+      <section class="panel redes-tcp-panel">
+        <div class="panel__head"><h2 class="panel__title">Conexões e filas TCP</h2><span class="panel__meta" id="tcp-status">Consultando...</span></div>
+        <p class="panel__meta redes-help" id="tcp-scope">Leituras da máquina inteira.</p>
+        <dl class="redes-summary redes-tcp-summary">
+          <div><dt>Conexões estabelecidas</dt><dd id="tcp-established">—</dd></div>
+          <div><dt>Conexões incompletas · SYN-RECV</dt><dd id="tcp-syn">—</dd><dd class="redes-tcp-peak" id="tcp-syn-peak">Pico: —</dd></div>
+          <div><dt>Descartes TCP · ListenDrops</dt><dd id="tcp-drops">—</dd></div>
+          <div><dt>Fila excedida · ListenOverflows</dt><dd id="tcp-overflows">—</dd></div>
+        </dl>
+        <button class="btn btn--secondary" type="button" id="tcp-focus" hidden>Ver pressão TCP</button>
+      </section>
+      <section class="panel redes-occurrences-panel">
+        <div class="panel__head"><h2 class="panel__title">Ocorrências de rede</h2><span class="panel__meta" id="occurrence-count"></span></div>
+        <p class="redes-empty" id="occurrences-empty">Carregando registros...</p>
+        <div class="machine-table-wrap redes-occurrence-table" id="occurrences-wrap" hidden>
+          <table class="machine-table"><thead><tr><th>Horário · Brasília</th><th>Origem</th><th>Registro</th><th>Quantidade</th><th>Ação</th></tr></thead><tbody id="occurrence-table"></tbody></table>
+        </div>
+      </section>
+      <div class="dashboard-grid redes-analysis-grid">
+        <section class="panel">
+          <div class="panel__head"><h2 class="panel__title">Resumo do período</h2></div>
+          <p class="redes-period-note" id="observed-time">Consultando tempo observado...</p>
+          <dl class="redes-summary" id="summary-values">
+            <div><dt>Recebimento médio</dt><dd id="mean-rx">—</dd></div><div><dt>Envio médio</dt><dd id="mean-tx">—</dd></div>
+            <div><dt>Volume recebido registrado</dt><dd id="volume-rx">—</dd></div><div><dt>Volume enviado registrado</dt><dd id="volume-tx">—</dd></div>
+          </dl>
+          <details class="redes-details"><summary>Dados da coleta</summary>
+            <dl class="redes-data"><div><dt>Período com detalhes</dt><dd id="coverage">—</dd></div><div><dt>Medições usadas nos totais</dt><dd id="valid-intervals">—</dd></div><div><dt>Último estado registrado em</dt><dd id="state-time">—</dd></div></dl>
+            <ul class="redes-notes" id="collection-notes"></ul>
+          </details>
+        </section>
+      </div>
+      <section class="panel redes-investigation-panel" id="other-interfaces" hidden><div class="panel__head"><h2 class="panel__title">Outras interfaces da máquina</h2></div><div class="machine-table-wrap"><table class="machine-table"><thead><tr><th>Interface</th><th>Último estado</th><th>Última medição</th><th>Ação</th></tr></thead><tbody id="interface-table"></tbody></table></div></section>
+      <details class="panel redes-details redes-about"><summary>Sobre as medições</summary><p>RX é o tráfego recebido; TX é o enviado. Mbps mede bits por segundo; pps mede pacotes por segundo. A média de tráfego e o volume consideram os trechos com duração registrada.</p><p>As conexões e filas TCP pertencem à máquina inteira. Descartes e estouros de fila ajudam a investigar sobrecarga; a causa precisa ser verificada. A consulta HTTP informa o tempo da comunicação com a API AeroGuard.</p><p>Trechos sem medições ficam separados no gráfico. O tempo observado informa quanto do período possui detalhes; não representa o tempo em que a rede ficou disponível.</p></details>
+    </main>
+  </div>
+<dialog class="discretizacao-dialog" id="report-dialog" aria-labelledby="report-dialog-title"><div class="discretizacao-dialog__content"><p class="mono-label">Relatório operacional</p><button class="report-close" type="button" data-close-report aria-label="Fechar">×</button><h2 class="discretizacao-dialog__title" id="report-dialog-title">Exportar relatório</h2><div class="report-context-grid report-context-card"><div><b>Máquina</b><span id="report-machine"></span></div><div><b>Interface</b><span id="report-interface"></span></div><div><b>Período</b><span id="report-period"></span></div><div><b>Até</b><span id="report-reference"></span></div></div><p class="report-method-title">Método de exportação</p><label class="report-option"><span class="report-option-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 11v6m-3-3 3 3 3-3" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><input type="radio" name="report-destination" value="download" checked> <span><b>Baixar PDF</b><br>Salve o relatório no dispositivo.</span></label><label class="report-option"><span class="report-option-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4m5-5a2 2 0 1 0 0-4 2 2 0 0 0 0 4m5 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4M9 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4m6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><input type="radio" name="report-destination" value="slack"> <span><b>Enviar pelo Slack</b><br>Envie o PDF ao canal configurado no banco.</span></label><p class="panel__meta redes-help" id="slack-destination"></p><div class="redes-report-links"><button class="btn btn--secondary" id="report-download" type="button" hidden>Baixar PDF</button></div><p id="report-feedback" role="status" aria-live="polite"></p><div class="discretizacao-dialog__actions"><button class="btn btn--secondary" type="button" data-close-report>Cancelar</button><button class="btn btn--filled" type="button" id="generate-report">Baixar PDF</button></div></div></dialog>
+</body>
+</html>
