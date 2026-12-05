@@ -33,6 +33,8 @@ function seriePorComponente(empresaId, maquinaId, componente, dataInicial, limit
     var parametros = [empresaId, componente, dataInicial];
     if (componente === "Memória") {
         filtros += " AND cp.tipo = 'Uso Memória' AND cp.unidade_medida = '%'";
+    } else if (componente === "Disco") {
+        filtros += " AND cp.tipo = 'Uso Disco' AND cp.unidade_medida = '%'";
     }
     if (maquinaId) { filtros += " AND m.id = ?"; parametros.push(maquinaId); }
     var instrucaoSql = `
