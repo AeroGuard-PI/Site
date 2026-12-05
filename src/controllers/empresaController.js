@@ -47,18 +47,23 @@ function buscarConfigSlack(req, res) {
         resultado[0] || {
           ativo: 1,
           canal: "#alertas-criticos",
+          canal_relatorios: "",
           modo: "CONFIGURADO",
           nivel_minimo: "ALERTA",
           cooldown_min: 60,
         }
       );
     })
-    .catch(() => res.status(500).json({ mensagem: "Erro ao buscar configuração do Slack." }));
+    .catch((erro) => {
+      console.error("Erro ao buscar configuração do Slack:", erro);
+      res.status(500).json({ mensagem: "Erro ao buscar configuração do Slack." });
+    });
 }
 
 function salvarConfigSlack(req, res) {
   var ativo = req.body.ativo ? 1 : 0;
   var canal = (req.body.canal || "#alertas-criticos").trim();
+  var canalRelatorios = (req.body.canal_relatorios || "").trim() || null;
   var modo = req.body.modo == "TUDO" ? "TUDO" : "CONFIGURADO";
   var nivel = req.body.nivel_minimo == "CRITICO" ? "CRITICO" : "ALERTA";
   var cooldown = Number(req.body.cooldown_min);
@@ -66,14 +71,23 @@ function salvarConfigSlack(req, res) {
   if (!canal) {
     return res.status(400).json({ mensagem: "Informe o canal do Slack." });
   }
+  if (canalRelatorios && !/^[CG][A-Z0-9]{8,}$/.test(canalRelatorios)) {
+    return res.status(400).json({ mensagem: "Canal de relatórios deve ser um ID válido do Slack (ex: C0123456789)." });
+  }
   if (isNaN(cooldown) || cooldown < 0 || cooldown > 1440) {
     return res.status(400).json({ mensagem: "Cooldown deve estar entre 0 e 1440 minutos." });
   }
 
   empresaModel
-    .salvarConfigSlack(req.params.id, ativo, canal, modo, nivel, cooldown)
+    .salvarConfigSlack(req.params.id, ativo, canal, canalRelatorios, modo, nivel, cooldown)
     .then(() => res.status(200).json({ mensagem: "Configuração salva." }))
-    .catch(() => res.status(500).json({ mensagem: "Erro ao salvar configuração do Slack." }));
+    .catch((erro) => {
+      if (erro && erro.code === "ER_DUP_ENTRY") {
+        return res.status(409).json({ mensagem: "Este canal de relatórios já está vinculado a outra empresa." });
+      }
+      console.error("Erro ao salvar configuração do Slack:", erro);
+      res.status(500).json({ mensagem: "Erro ao salvar configuração do Slack." });
+    });
 }
 
 module.exports = {

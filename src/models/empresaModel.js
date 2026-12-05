@@ -27,7 +27,7 @@ function cadastrar(razaoSocial, cnpj) {
 
 function buscarConfigSlack(empresaId) {
   var instrucaoSql =
-    "SELECT ativo, canal, modo, nivel_minimo, cooldown_min FROM configuracao_slack WHERE empresa_id = ? LIMIT 1";
+    "SELECT ativo, canal, canal_relatorios, modo, nivel_minimo, cooldown_min FROM configuracao_slack WHERE empresa_id = ? LIMIT 1";
   return database.executar(instrucaoSql, [empresaId]);
 }
 
@@ -37,18 +37,19 @@ function buscarCanalRelatorios(empresaId) {
   return database.executar(instrucaoSql, [empresaId]);
 }
 
-function salvarConfigSlack(empresaId, ativo, canal, modo, nivelMinimo, cooldownMin) {
+function salvarConfigSlack(empresaId, ativo, canal, canalRelatorios, modo, nivelMinimo, cooldownMin) {
   var instrucaoSql = `
-    INSERT INTO configuracao_slack (empresa_id, ativo, canal, modo, nivel_minimo, cooldown_min)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO configuracao_slack (empresa_id, ativo, canal, canal_relatorios, modo, nivel_minimo, cooldown_min)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
     ON DUPLICATE KEY UPDATE
       ativo = VALUES(ativo),
       canal = VALUES(canal),
+      canal_relatorios = VALUES(canal_relatorios),
       modo = VALUES(modo),
       nivel_minimo = VALUES(nivel_minimo),
       cooldown_min = VALUES(cooldown_min)
   `;
-  return database.executar(instrucaoSql, [empresaId, ativo, canal, modo, nivelMinimo, cooldownMin]);
+  return database.executar(instrucaoSql, [empresaId, ativo, canal, canalRelatorios, modo, nivelMinimo, cooldownMin]);
 }
 
 module.exports = {

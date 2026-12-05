@@ -31,6 +31,9 @@ function ultimasMetricas(empresaId, maquinaId) {
 function seriePorComponente(empresaId, maquinaId, componente, dataInicial, limite) {
     var filtros = "m.fkEmpresa = ? AND c.nome = ? AND cp.data_hora >= ?";
     var parametros = [empresaId, componente, dataInicial];
+    if (componente === "Memória") {
+        filtros += " AND cp.tipo = 'Uso Memória' AND cp.unidade_medida = '%'";
+    }
     if (maquinaId) { filtros += " AND m.id = ?"; parametros.push(maquinaId); }
     var instrucaoSql = `
         SELECT cp.valor, cp.unidade_medida AS unidade, cp.data_hora, m.hostname
@@ -258,13 +261,17 @@ function taxaTransferenciaDisco(empresaId, maquinaId) {
         ORDER BY cp.descricao`, [empresaId, maquinaId]);
 }
 
-function serieDisco(empresaId, maquinaId, dataInicial) {
+function serieDisco(empresaId, maquinaId, dataInicial, dataFinal) {
+    var filtroFinal = dataFinal ? " AND cp.data_hora <= ?" : "";
+    var parametros = dataFinal
+        ? [empresaId, maquinaId, dataInicial, dataFinal]
+        : [empresaId, maquinaId, dataInicial];
     return database.executar(`SELECT cp.valor, cp.data_hora
         FROM captura cp JOIN maquina m ON m.id = cp.maquina_id
         JOIN componentes c ON c.id = cp.componentes_id
         WHERE m.fkEmpresa = ? AND m.id = ? AND UPPER(c.nome) = 'DISCO'
-            AND cp.tipo = 'Uso Disco' AND cp.unidade_medida = '%' AND cp.data_hora >= ?
-        ORDER BY cp.data_hora ASC, cp.id ASC`, [empresaId, maquinaId, dataInicial]);
+            AND cp.tipo = 'Uso Disco' AND cp.unidade_medida = '%' AND cp.data_hora >= ?${filtroFinal}
+        ORDER BY cp.data_hora ASC, cp.id ASC`, parametros);
 }
 
 function pastasDisco(empresaId, maquinaId) {
@@ -301,28 +308,4 @@ function alertasDisco(empresaId, maquinaId, dataInicial) {
         LIMIT 3`, [empresaId, maquinaId, dataInicial]);
 }
 
-function limitesDisco(empresaId, maquinaId) {
-    var sql = "SELECT " +
-        "MAX(CASE WHEN d.nivel_alerta = 'ALERTA' THEN d.limite END) AS limiteAlerta, " +
-        "MAX(CASE WHEN d.nivel_alerta = 'CRÍTICO' THEN d.limite END) AS limiteCritico " +
-        "FROM configuracao_maquina cm " +
-        "JOIN maquina m ON m.id = cm.maquina_captura_id " +
-        "JOIN componentes c ON c.id = cm.componentes_id " +
-        "LEFT JOIN discretizacao d ON d.config_maquina_id = cm.id AND d.empresa_id = m.fkEmpresa " +
-        "WHERE m.fkEmpresa = ? AND m.id = ? AND cm.disponibilidade = 1 AND UPPER(c.nome) = 'DISCO' " +
-        "GROUP BY cm.id LIMIT 1";
-    return database.executar(sql, [empresaId, maquinaId]);
-}
-
-function dadosDisco(empresaId, maquinaId, dataInicial) {
-    return Promise.all([
-        resumoDisco(empresaId, maquinaId),
-        serieDisco(empresaId, maquinaId, dataInicial),
-        pastasDisco(empresaId, maquinaId),
-        alertasDisco(empresaId, maquinaId, dataInicial)
-    ]).then(function (resultados) {
-        return { resumo: resultados[0], serie: resultados[1], pastas: resultados[2], alertas: resultados[3] };
-    });
-}
-
-module.exports = { listarMaquinas, ultimasMetricas, seriePorComponente, disponibilidadePorEmpresa, alertasRecentes, maximosHistoricos, serieCpu, limitesCpu, alertasCpu, previsoesPorEmpresa, serieMinutoPorMaquina, exposicaoRisco24hEmpresa, resumoDisco, taxaTransferenciaDisco, serieDisco, pastasDisco, limitesDisco, alertasDisco, dadosDisco };
+module.exports = { listarMaquinas, ultimasMetricas, seriePorComponente, disponibilidadePorEmpresa, alertasRecentes, maximosHistoricos, serieCpu, limitesCpu, alertasCpu, previsoesPorEmpresa, serieMinutoPorMaquina, exposicaoRisco24hEmpresa, resumoDisco, taxaTransferenciaDisco, serieDisco, pastasDisco, alertasDisco };
