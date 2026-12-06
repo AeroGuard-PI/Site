@@ -170,7 +170,7 @@
     }
   }
 
-  function atualizarKpis(metricas, periodoSelecionado, financeiro, analise) {
+  function atualizarKpis(metricas, periodoSelecionado, financeiro, analise, regressao) {
     const uso = metricas.usoAtual;
     const processos = metricas.processosAtivos;
     document.querySelector('[data-kpi="usage"]').textContent = uso == null ? "—" : percentual(uso);
@@ -197,6 +197,12 @@
 
     const valorDesperdicio = financeiro && financeiro.desperdicioMensal;
     document.querySelector("#waste-value").textContent = valorDesperdicio == null ? "—" : `${moeda(valorDesperdicio)}/mês`;
+    const capacidadeComercial = financeiro && financeiro.capacidadeComercialGb;
+    document.querySelector("#waste-description").textContent = [
+      financeiro && financeiro.motivoDesperdicio,
+      capacidadeComercial == null ? null : `Instância equivalente a ${numero(capacidadeComercial)} GB;`,
+      "estimativa proporcional, não é uma cobrança oficial da AWS."
+    ].filter(Boolean).join(" ");
 
     const capacidade = analise && analise.capacidadeOciosa;
     document.querySelector("#idle-percent").textContent = capacidade && capacidade.percentual != null
@@ -210,21 +216,40 @@
       : "Sem dados válidos de P95 ou capacidade.";
 
     const porProcesso = analise && analise.custoPorProcesso;
-    document.querySelector("#process-mb").textContent = porProcesso && porProcesso.mb != null
+    const inclinacao = regressao && regressao.a != null
+      ? Number(regressao.a)
+      : null;
+    const intercepto = regressao && regressao.b != null
+      ? Number(regressao.b)
+      : null;
+    const regressaoValida = inclinacao !== null && Number.isFinite(inclinacao)
+      && intercepto !== null && Number.isFinite(intercepto);
+    const cargaEstavel = regressaoValida && inclinacao <= 0;
+    document.querySelector("#process-mb").textContent = cargaEstavel
+      ? "Carga estável no período"
+      : porProcesso && porProcesso.mb != null
       ? `${numero(porProcesso.mb)} MB estimados por processo`
       : "Consumo por processo indisponível";
-    document.querySelector("#process-cost").textContent = porProcesso && porProcesso.custoMensal != null
+    document.querySelector("#process-cost").textContent = cargaEstavel
+      ? "Sem custo incremental de RAM"
+      : porProcesso && porProcesso.custoMensal != null
       ? `${moeda(porProcesso.custoMensal)}/mês por processo adicional`
       : "Custo mensal por processo indisponível";
-    document.querySelector("#process-description").textContent = porProcesso && porProcesso.descricao
+    document.querySelector("#process-description").textContent = cargaEstavel
+      ? "Regressão linear estável ou sem tendência de alta por processo adicional."
+      : porProcesso && porProcesso.descricao
       ? porProcesso.descricao
       : "Não foi possível estimar o consumo por processo.";
 
     const margem = analise && analise.margemProcessos;
-    document.querySelector("#process-margin").textContent = margem && margem.quantidade != null
+    document.querySelector("#process-margin").textContent = cargaEstavel
+      ? "Operação estável"
+      : margem && margem.quantidade != null
       ? (Number(margem.quantidade) > 0 ? `+${numero(margem.quantidade)} processos` : "0 processos adicionais")
       : "Margem indisponível";
-    document.querySelector("#margin-description").textContent = margem && margem.descricao
+    document.querySelector("#margin-description").textContent = cargaEstavel
+      ? "Sem tendência de alta na regressão para projetar limite de 80%."
+      : margem && margem.descricao
       ? margem.descricao
       : "Não foi possível calcular a margem.";
 
@@ -869,7 +894,7 @@
         return;
       }
 
-      atualizarKpis(dados.metricas || {}, dados.periodo && dados.periodo.chave || periodo, dados.financeiro || {}, dados.analise || {});
+      atualizarKpis(dados.metricas || {}, dados.periodo && dados.periodo.chave || periodo, dados.financeiro || {}, dados.analise || {}, dados.regressao || null);
       atualizarDistribuicaoTempo(
         dados.distribuicaoTempo,
         dados.limiteAlerta,
