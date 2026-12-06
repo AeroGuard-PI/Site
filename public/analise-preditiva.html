@@ -60,6 +60,17 @@
       <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
       <path d="M12 17h.01" />
     </symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24">
+      <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+    </symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24">
+      <rect x="3" y="4" width="18" height="18" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18" />
+    </symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24">
+      <circle cx="8" cy="8" r="6" />
+      <path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4" />
+    </symbol>
   </svg>
 
   <div class="dashboard-layout">
@@ -101,7 +112,10 @@
           <h1>Análise Preditiva</h1>
           <p>Acompanhe a tendência de uso da frota e veja em quanto tempo cada servidor pode atingir o limite.</p>
         </div>
-        <button class="btn preditiva-export-btn" id="export-report" type="button" disabled>Exportar relatório</button>
+        <div class="preditiva-header-actions">
+          <button class="btn preditiva-action-btn" id="open-scenario-simulator" type="button" disabled>Simular cenários</button>
+          <button class="btn preditiva-export-btn" id="export-report" type="button" disabled>Exportar relatório</button>
+        </div>
       </header>
 
       <section class="dashboard-servers insights-machine-selector" aria-label="Seleção de servidor">
@@ -114,6 +128,26 @@
             <option value="">Carregando servidores...</option>
           </select>
         </div>
+      </section>
+
+      <section class="dashboard-kpis insights-kpis-section" aria-label="Indicadores preditivos">
+        <dl class="kpis insights-kpis">
+          <div class="kpi" id="kpi-prazo">
+            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-trending-up" /></svg>Prazo até o limite<span class="insights-info-tip" tabindex="0" role="note" aria-label="O que significa Prazo até o limite" data-tip="Estima em quanto tempo o componente selecionado atinge o limite de 80% no ritmo atual e resume quantos servidores da frota estão em alerta.">i</span></dt>
+            <dd class="kpi__value" id="kpi-prazo-valor">Carregando...</dd>
+            <dd class="kpi__delta" id="kpi-prazo-detalhe">Analisando frota...</dd>
+          </div>
+          <div class="kpi" id="kpi-projecao">
+            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-trending-up" /></svg>Projeção em +2h<span class="insights-info-tip" tabindex="0" role="note" aria-label="O que significa Projeção em +2h" data-tip="Uso estimado deste componente daqui a 2 horas mantendo o ritmo atual de variação (ponto final da linha pontilhada no gráfico).">i</span></dt>
+            <dd class="kpi__value" id="kpi-projecao-valor">Carregando...</dd>
+            <dd class="kpi__delta" id="kpi-projecao-detalhe">Calculando tendência...</dd>
+          </div>
+          <div class="kpi" id="kpi-margem">
+            <dt class="kpi__label"><svg class="icon icon--16 text-signal" aria-hidden="true"><use href="#i-server" /></svg>Margem e exposição (24h)<span class="insights-info-tip insights-info-tip--right" tabindex="0" role="note" aria-label="O que significa Margem e exposição em 24 horas" data-tip="Mostra quantos pontos percentuais faltam até o limite de 80% neste componente e o tempo total acima do limite nas últimas 24 horas.">i</span></dt>
+            <dd class="kpi__value" id="kpi-margem-valor">Carregando...</dd>
+            <dd class="kpi__delta" id="kpi-margem-detalhe">Calculando margem segura...</dd>
+          </div>
+        </dl>
       </section>
 
       <div class="dashboard-grid dashboard-grid--primary">
@@ -130,7 +164,7 @@
             <span><i class="legend__swatch legend__swatch--cpu" aria-hidden="true"></i>Uso real (passado)</span>
             <span><i class="legend__swatch insights-swatch--projecao" aria-hidden="true"></i>Previsão (próximas 2h)</span>
             <span><i class="legend__swatch insights-swatch--limite" aria-hidden="true"></i><span id="legend-limite">Limite de alerta (80%)</span></span>
-            <span class="panel__meta insights-chart-meta" id="chart-subtitulo">-</span>
+            <span class="panel__meta insights-chart-meta insights-r2-wrap"><span id="chart-subtitulo">-</span><span class="insights-info-tip insights-info-tip--right" tabindex="0" role="note" aria-label="O que significa R²" data-tip="O R² (de 0 a 1) mostra o quanto o uso recente segue uma linha reta. Perto de 1 = previsão das próximas 2h mais confiável; valor baixo = uso oscilante.">i</span></span>
           </div>
           <div class="timeseries">
             <canvas id="insights-chart" role="img" aria-label="Gráfico de uso recente e previsão para as próximas 2 horas"></canvas>
@@ -288,6 +322,38 @@
       </table>
     </div>
   </dialog>
+  <dialog class="discretizacao-dialog insights-scenario-dialog" id="scenario-dialog" aria-labelledby="scenario-dialog-title">
+    <div class="discretizacao-dialog__content insights-sim-content">
+      <div class="insights-sim-head">
+        <div>
+          <h2 class="discretizacao-dialog__title" id="scenario-dialog-title">Simulação de impacto operacional</h2>
+          <p class="insights-scenario-meta" id="scenario-meta">Carregando contexto...</p>
+          <p class="insights-scenario-context" id="scenario-context"></p>
+        </div>
+        <button type="button" class="report-close insights-sim-close" id="btn-fechar-cenarios" aria-label="Fechar">×</button>
+      </div>
+
+      <table class="insights-sim-table" aria-label="Comparação de cenários do servidor">
+        <thead>
+          <tr>
+            <th>Cenário</th>
+            <th>Uso projetado</th>
+            <th>Prazo até o alerta</th>
+            <th>Situação e impacto</th>
+          </tr>
+        </thead>
+        <tbody id="scenario-table-body">
+          <tr><td colspan="4" class="text-muted">Selecione um servidor para simular cenários.</td></tr>
+        </tbody>
+      </table>
+
+      <p class="insights-sim-fleet-line" id="scenario-fleet-summary"></p>
+      <p class="insights-chart-disclaimer">
+        Estimativa baseada na tendência atual e referência operacional de US$ 180/h convertida pela PTAX (Banco Central). Não representa cobrança oficial.
+      </p>
+    </div>
+  </dialog>
+
   <dialog class="discretizacao-dialog" id="report-dialog" aria-labelledby="report-dialog-title">
     <div class="discretizacao-dialog__content">
       <p class="mono-label">Relatório operacional</p>

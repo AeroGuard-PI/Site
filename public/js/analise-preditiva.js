@@ -174,12 +174,110 @@
     };
   }
 
+  function simularCenariosMaquina(selecionada, componente, contexto) {
+    if (!selecionada || !selecionada.recursos) {
+      return [];
+    }
+    const recurso = selecionada.recursos[componente];
+    if (!recurso || recurso.uso_atual === null || recurso.uso_atual === undefined) {
+      return [];
+    }
+    const usoBase = Number(recurso.uso_atual);
+    if (Number.isNaN(usoBase)) {
+      return [];
+    }
+
+    let limite = 80;
+    if (recurso.limite_alerta !== null && recurso.limite_alerta !== undefined && Number(recurso.limite_alerta) > 0) {
+      limite = Number(recurso.limite_alerta);
+    }
+
+    let taxaBase = 0;
+    if (recurso.taxa_hora !== null && recurso.taxa_hora !== undefined && !Number.isNaN(Number(recurso.taxa_hora))) {
+      taxaBase = Number(recurso.taxa_hora);
+    }
+
+    let valorHoraBrl = null;
+    if (contexto && contexto.risco_sla && Number.isFinite(Number(contexto.risco_sla.valor_hora_brl))) {
+      valorHoraBrl = Number(contexto.risco_sla.valor_hora_brl);
+    }
+
+    const definicoes = [
+      { id: "atual", nome: "Ritmo atual (1,0x)", detalhe: "Tendência observada nas últimas 3h", deltaUso: 0, fatorTaxa: 1, ehAtual: true },
+      { id: "embarque", nome: "Pico de embarque (+25%)", detalhe: "+5 p.p. de carga e ritmo 1,25x", deltaUso: 5, fatorTaxa: 1.25, ehAtual: false },
+      { id: "tempestade", nome: "Tempestade ou feriado (+50%)", detalhe: "+10 p.p. de carga e ritmo 1,50x", deltaUso: 10, fatorTaxa: 1.5, ehAtual: false },
+      { id: "preventiva", nome: "Ação preventiva (-20%)", detalhe: "Alívio imediato de 20% na carga", deltaUso: -Math.round(usoBase * 0.2 * 10) / 10, fatorTaxa: 0.5, ehAtual: false }
+    ];
+
+    const resultados = [];
+    for (let i = 0; i < definicoes.length; i++) {
+      const def = definicoes[i];
+      let usoSimulado = usoBase + def.deltaUso;
+      if (usoSimulado < 0) {
+        usoSimulado = 0;
+      }
+      if (usoSimulado > 100) {
+        usoSimulado = 100;
+      }
+      usoSimulado = Math.round(usoSimulado * 10) / 10;
+
+      let taxaSimulada = taxaBase * def.fatorTaxa;
+      if (def.id === "embarque" && taxaSimulada < 2) {
+        taxaSimulada = 2;
+      }
+      if (def.id === "tempestade" && taxaSimulada < 4) {
+        taxaSimulada = 4;
+      }
+      if (def.id === "preventiva" && taxaSimulada > 0) {
+        taxaSimulada = taxaBase * 0.5;
+      }
+
+      let minutosRestantes = null;
+      if (usoSimulado >= limite) {
+        minutosRestantes = 0;
+      } else if (taxaSimulada >= TAXA_MIN_ATE_80) {
+        minutosRestantes = Math.round(((limite - usoSimulado) / taxaSimulada) * 60);
+      }
+
+      let estadoSimulado = "SAUDAVEL";
+      if (usoSimulado >= limite || (minutosRestantes !== null && minutosRestantes <= 60)) {
+        estadoSimulado = "RISCO_ALTO";
+      } else if (minutosRestantes !== null && minutosRestantes <= 180) {
+        estadoSimulado = "ATENCAO";
+      }
+
+      let riscoFinanceiroHora = 0;
+      if (valorHoraBrl !== null) {
+        if (estadoSimulado === "RISCO_ALTO") {
+          riscoFinanceiroHora = valorHoraBrl;
+        } else if (estadoSimulado === "ATENCAO") {
+          riscoFinanceiroHora = Math.round(valorHoraBrl * 0.5 * 100) / 100;
+        }
+      }
+
+      resultados.push({
+        id: def.id,
+        nome: def.nome,
+        detalhe: def.detalhe,
+        ehAtual: def.ehAtual,
+        uso_projetado: usoSimulado,
+        limite_alerta: limite,
+        minutos_restantes: minutosRestantes,
+        estado: estadoSimulado,
+        risco_sla_hora_brl: riscoFinanceiroHora
+      });
+    }
+
+    return resultados;
+  }
+
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       calcularEta80Min: calcularEta80Min,
       calcularEta100Min: calcularEta100Min,
       calcularDescontoRecurso: calcularDescontoRecurso,
-      calcularSaudeServidor: calcularSaudeServidor
+      calcularSaudeServidor: calcularSaudeServidor,
+      simularCenariosMaquina: simularCenariosMaquina
     };
     return;
   }
@@ -214,6 +312,19 @@
   const chartFeedback = document.querySelector("#chart-feedback");
   const chartSubtitulo = document.querySelector("#chart-subtitulo");
   const legendLimite = document.querySelector("#legend-limite");
+  const openScenarioBtn = document.querySelector("#open-scenario-simulator");
+  const scenarioDialog = document.querySelector("#scenario-dialog");
+  const btnFecharCenarios = document.querySelector("#btn-fechar-cenarios");
+  const scenarioMeta = document.querySelector("#scenario-meta");
+  const scenarioTableBody = document.querySelector("#scenario-table-body");
+  const scenarioFleetSummary = document.querySelector("#scenario-fleet-summary");
+  const kpiPrazoValor = document.querySelector("#kpi-prazo-valor");
+  const kpiPrazoDetalhe = document.querySelector("#kpi-prazo-detalhe");
+  const kpiProjecaoValor = document.querySelector("#kpi-projecao-valor");
+  const kpiProjecaoDetalhe = document.querySelector("#kpi-projecao-detalhe");
+  const kpiMargemValor = document.querySelector("#kpi-margem-valor");
+  const kpiMargemDetalhe = document.querySelector("#kpi-margem-detalhe");
+  const scenarioContext = document.querySelector("#scenario-context");
 
   let maquinaSelecionadaId = null;
   try {
@@ -228,6 +339,7 @@
   let focarComponentePrincipal = true;
   let paginaFrota = 1;
   let ultimoPayload = null;
+  let contextoOperacional = null;
   let chart = null;
   let indiceTransicaoAtual = -1;
   let carregando = false;
@@ -604,7 +716,26 @@
       }
     }
 
-    adicionarAlerta(diagnosticoLista, "Recomendação", recomendacaoParaEstado(selecionada), variante);
+    let textoRecomendacao = recomendacaoParaEstado(selecionada);
+    if (contextoOperacional) {
+      const clima = contextoOperacional.clima;
+      if (clima && clima.disponivel && clima.nivel_impacto === "ALTO") {
+        if (clima.condicao_humana && clima.efeito_operacional) {
+          textoRecomendacao += " Clima adverso (" + clima.condicao_humana + "): " + clima.efeito_operacional + ".";
+        } else if (clima.condicao_humana) {
+          textoRecomendacao += " Clima adverso (" + clima.condicao_humana + "): pode elevar demanda de check-in.";
+        } else if (clima.efeito_operacional) {
+          textoRecomendacao += " Clima adverso: " + clima.efeito_operacional + ".";
+        } else {
+          textoRecomendacao += " Clima adverso no aeroporto pode elevar demanda de check-in.";
+        }
+      }
+      const feriado = contextoOperacional.feriado;
+      if (feriado && feriado.disponivel && feriado.janela_pico === true) {
+        textoRecomendacao += " Janela de pico do feriado (" + feriado.nome + "): antecipe ação preventiva.";
+      }
+    }
+    adicionarAlerta(diagnosticoLista, "Recomendação", textoRecomendacao, variante);
 
     const exposicao = selecionada.exposicao_24h || {};
     const minutosEmRisco = obterNumeroOuZero(exposicao.minutos_em_risco);
@@ -696,14 +827,17 @@
 
       const min80 = calcularEta80Min(rec);
       if (min80 !== null && min80 <= MINUTOS_MAX_ATE_80) {
-        let classeRampa = "insights-server-meta--tight";
-        if (min80 <= 60) {
-          classeRampa = "insights-server-meta--danger";
+        const prazoRampa = formatarPrazo(Math.max(1, min80), rec.estado, true);
+        if (prazoRampa !== "Sem risco" && prazoRampa !== "Atingido") {
+          let classeRampa = "insights-server-meta--tight";
+          if (min80 <= 60) {
+            classeRampa = "insights-server-meta--danger";
+          }
+          return {
+            texto: nomeCurto + " " + prazoRampa + " p/ " + Math.round(limite) + "%",
+            classe: classeRampa
+          };
         }
-        return {
-          texto: nomeCurto + " " + formatarPrazo(Math.max(1, min80), rec.estado, true) + " p/ " + Math.round(limite) + "%",
-          classe: classeRampa
-        };
       }
 
       const diagLower = String(rec.diagnostico || "").toLowerCase();
@@ -1192,7 +1326,7 @@
 
     if (!historico.length) {
       limparGrafico();
-      chartSubtitulo.textContent = `${ultimoPayload.selecionada.hostname} · ${componenteAtivo}`;
+      chartSubtitulo.textContent = "Aguardando mais dados";
       chartFeedback.textContent = `Sem capturas recentes de ${componenteAtivo} nas últimas 3 horas.`;
       return;
     }
@@ -1264,7 +1398,19 @@
     }
 
     const ultimoMinuto = historico[historico.length - 1].minuto;
-    chartSubtitulo.textContent = `${ultimoPayload.selecionada.hostname} · ${componenteAtivo}`;
+    const conf = ultimoPayload.confianca && ultimoPayload.confianca[componenteAtivo];
+    if (conf && conf.r2 !== null && conf.r2 !== undefined) {
+      const r2Texto = Number(conf.r2).toFixed(2).replace(".", ",");
+      if (conf.nivel === "ALTA") {
+        chartSubtitulo.textContent = "Previsão confiável (R² " + r2Texto + ")";
+      } else if (conf.nivel === "MEDIA") {
+        chartSubtitulo.textContent = "Tendência moderada (R² " + r2Texto + ")";
+      } else {
+        chartSubtitulo.textContent = "Uso oscilante (R² " + r2Texto + ")";
+      }
+    } else {
+      chartSubtitulo.textContent = "Aguardando mais dados";
+    }
     chartFeedback.textContent = montarFeedbackGrafico(recurso, projecao, componenteAtivo, limite, ultimoMinuto);
   }
 
@@ -1325,6 +1471,7 @@
       renderizarFrota(dados.ranking, maquinaSelecionadaId);
       renderizarDiagnostico(dados.selecionada);
       renderizarSaudeCard(dados.selecionada);
+      renderizarKpisPreditivas();
       sincronizarAbasComponente(componenteAtivo);
       renderizarGrafico();
       atualizarDisponibilidadeRelatorio();
@@ -1377,6 +1524,7 @@
   for (let i = 0; i < abasComponentes.length; i++) {
     abasComponentes[i].addEventListener("click", function () {
       selecionarComponente(this.dataset.compTab);
+      renderizarKpisPreditivas();
     });
   }
 
@@ -1445,19 +1593,425 @@
   const reportFeedback = document.querySelector("#report-feedback");
   const reportComponent = document.querySelector("#report-component");
   const reportIncludeFleet = document.querySelector("#report-include-fleet");
-  const closeReportButtons = reportDialog ? reportDialog.querySelectorAll("[data-close-report]") : [];
-  const reportDestinations = reportDialog ? reportDialog.querySelectorAll('[name="report-destination"]') : [];
+  let closeReportButtons = [];
+  if (reportDialog) {
+    closeReportButtons = reportDialog.querySelectorAll("[data-close-report]");
+  }
+  let reportDestinations = [];
+  if (reportDialog) {
+    reportDestinations = reportDialog.querySelectorAll('[name="report-destination"]');
+  }
   let reportBusy = false;
   let reportSelection = null;
 
   function formatarDataExata(isoStr) {
     const d = new Date(isoStr);
-    return Number.isFinite(+d) ? d.toLocaleString("pt-BR") : "—";
+    if (Number.isFinite(+d)) {
+      return d.toLocaleString("pt-BR");
+    }
+    return "-";
+  }
+
+  function formatarMoedaBrl(valor) {
+    if (valor === null || valor === undefined || !Number.isFinite(Number(valor))) {
+      return "Indisponível";
+    }
+    return new Intl.NumberFormat("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+      maximumFractionDigits: 0
+    }).format(Number(valor));
+  }
+
+  function renderizarKpisPreditivas() {
+    if (!ultimoPayload || !ultimoPayload.selecionada) {
+      return;
+    }
+    const selecionada = ultimoPayload.selecionada;
+
+    let emAlerta = 0;
+    const frota = ultimoPayload.ranking || [];
+    for (let i = 0; i < frota.length; i++) {
+      const estadoMaquina = frota[i].estado;
+      if (estadoMaquina === "RISCO_ALTO" || estadoMaquina === "ATENCAO") {
+        emAlerta += 1;
+      }
+    }
+    const totalServidores = frota.length;
+    let resumoFrota = "Frota estável (" + totalServidores + " servidores)";
+    if (emAlerta > 0) {
+      resumoFrota = emAlerta + " de " + totalServidores + " servidores em alerta";
+    }
+
+    const rec = selecionada.recursos && selecionada.recursos[componenteAtivo];
+    const limite = lerLimiteAlerta(rec);
+    let usoAtual = null;
+    if (rec && rec.uso_atual !== null && rec.uso_atual !== undefined && !Number.isNaN(Number(rec.uso_atual))) {
+      usoAtual = Number(rec.uso_atual);
+    }
+
+    let taxaTexto = "Taxa estável";
+    if (rec && rec.taxa_hora !== null && rec.taxa_hora !== undefined && !Number.isNaN(Number(rec.taxa_hora))) {
+      const taxaValor = Number(rec.taxa_hora);
+      if (Math.abs(taxaValor) < 0.05) {
+        taxaTexto = "0,0%/h";
+      } else {
+        let sinalTaxa = "";
+        if (taxaValor > 0) {
+          sinalTaxa = "+";
+        }
+        taxaTexto = sinalTaxa + taxaValor.toFixed(1).replace(".", ",") + "%/h";
+      }
+    }
+
+    if (kpiPrazoValor && kpiPrazoDetalhe) {
+      kpiPrazoValor.classList.remove("kpi__value--ok", "kpi__value--warning", "kpi__value--danger");
+      if (selecionada.estado === "SEM_SINAL" || usoAtual === null) {
+        kpiPrazoValor.textContent = "Sem sinal";
+        kpiPrazoDetalhe.textContent = resumoFrota;
+      } else if (usoAtual >= limite) {
+        kpiPrazoValor.textContent = "Limite atingido";
+        kpiPrazoValor.classList.add("kpi__value--danger");
+        kpiPrazoDetalhe.textContent = componenteAtivo + " em " + usoAtual.toFixed(1).replace(".", ",") + "% · " + resumoFrota;
+      } else {
+        let valorPrazo = "Sem risco (+2h)";
+        let classePrazo = "kpi__value--ok";
+        const min80 = calcularEta80Min(rec);
+        if (min80 !== null && min80 <= 120) {
+          const prazoFmt = formatarPrazo(Math.max(1, min80), rec.estado, false);
+          if (prazoFmt !== "Sem risco" && prazoFmt !== "Atingido") {
+            valorPrazo = prazoFmt;
+            classePrazo = "kpi__value--warning";
+            if (min80 <= 60) {
+              classePrazo = "kpi__value--danger";
+            }
+          }
+        }
+        kpiPrazoValor.textContent = valorPrazo;
+        kpiPrazoValor.classList.add(classePrazo);
+        kpiPrazoDetalhe.textContent = resumoFrota;
+      }
+    }
+
+    if (kpiProjecaoValor && kpiProjecaoDetalhe) {
+      kpiProjecaoValor.classList.remove("kpi__value--ok", "kpi__value--warning", "kpi__value--danger");
+      if (selecionada.estado === "SEM_SINAL" || usoAtual === null) {
+        kpiProjecaoValor.textContent = "Sem leitura";
+        kpiProjecaoDetalhe.textContent = "Aguardando telemetria do servidor";
+      } else {
+        let valorProj = null;
+        const listaProjecao = ultimoPayload.projecoes && ultimoPayload.projecoes[componenteAtivo];
+        if (Array.isArray(listaProjecao) && listaProjecao.length > 0) {
+          const ultimoPonto = listaProjecao[listaProjecao.length - 1];
+          if (ultimoPonto && ultimoPonto.valor !== null && ultimoPonto.valor !== undefined && !Number.isNaN(Number(ultimoPonto.valor))) {
+            valorProj = Number(ultimoPonto.valor);
+          }
+        }
+        if (valorProj === null) {
+          let taxaNum = 0;
+          if (rec && rec.taxa_hora !== null && rec.taxa_hora !== undefined && !Number.isNaN(Number(rec.taxa_hora))) {
+            taxaNum = Number(rec.taxa_hora);
+          }
+          valorProj = Math.max(0, Math.min(100, usoAtual + taxaNum * 2));
+        }
+        kpiProjecaoValor.textContent = valorProj.toFixed(1).replace(".", ",") + "%";
+        let classeProjecao = "kpi__value--ok";
+        if (valorProj >= limite) {
+          classeProjecao = "kpi__value--danger";
+        } else if (valorProj >= limite - 10) {
+          classeProjecao = "kpi__value--warning";
+        }
+        kpiProjecaoValor.classList.add(classeProjecao);
+
+        let taxaHora = null;
+        if (rec && rec.taxa_hora !== null && rec.taxa_hora !== undefined && !Number.isNaN(Number(rec.taxa_hora))) {
+          taxaHora = Number(rec.taxa_hora);
+        }
+        let detalheProjecao = "";
+        if (taxaHora === null) {
+          detalheProjecao = "Ritmo estável nas últimas horas";
+        } else if (taxaHora >= 0.5) {
+          detalheProjecao = "Subindo +" + taxaHora.toFixed(1).replace(".", ",") + "%/h";
+        } else if (taxaHora <= -0.5) {
+          detalheProjecao = "Aliviando " + taxaHora.toFixed(1).replace(".", ",") + "%/h";
+        } else {
+          detalheProjecao = "Ritmo estável (" + taxaTexto + ")";
+        }
+        kpiProjecaoDetalhe.textContent = detalheProjecao;
+      }
+    }
+
+    if (kpiMargemValor && kpiMargemDetalhe) {
+      kpiMargemValor.classList.remove("kpi__value--ok", "kpi__value--warning", "kpi__value--danger");
+      if (usoAtual === null) {
+        kpiMargemValor.textContent = "Sem leitura";
+        kpiMargemDetalhe.textContent = "Aguardando telemetria do servidor";
+      } else {
+        const margem = Math.round((limite - usoAtual) * 10) / 10;
+        let valorMargem = "";
+        let classeMargem = "";
+        if (usoAtual >= limite) {
+          valorMargem = Math.abs(margem).toFixed(1).replace(".", ",") + " p.p. acima";
+          classeMargem = "kpi__value--danger";
+        } else if (margem <= 10) {
+          valorMargem = margem.toFixed(1).replace(".", ",") + " p.p. de folga";
+          classeMargem = "kpi__value--warning";
+        } else {
+          valorMargem = margem.toFixed(1).replace(".", ",") + " p.p. de folga";
+          classeMargem = "kpi__value--ok";
+        }
+        kpiMargemValor.textContent = valorMargem;
+        kpiMargemValor.classList.add(classeMargem);
+
+        const exposicao = selecionada.exposicao_24h || {};
+        const minRisco = obterNumeroOuZero(exposicao.minutos_em_risco);
+        const alertas24 = obterNumeroOuZero(exposicao.alertas_24h);
+        if (minRisco > 0) {
+          let textoExposicao = "Exposição 24h: " + formatarHorasMinutos(minRisco) + " acima de " + Math.round(limite) + "%";
+          if (alertas24 >= 3 || (minRisco >= 15 && alertas24 >= 2)) {
+            textoExposicao += " · Reincidente";
+          }
+          kpiMargemDetalhe.textContent = textoExposicao;
+        } else {
+          kpiMargemDetalhe.textContent = "Sem estouro nas últimas 24h";
+        }
+      }
+    }
+  }
+
+  function textoImpactoCenario(item, cenarioAtual, valorHoraBrl) {
+    const moeda = formatarMoedaBrl(valorHoraBrl);
+    const atualEmRisco = cenarioAtual && (cenarioAtual.estado === "RISCO_ALTO" || cenarioAtual.estado === "ATENCAO");
+    const folga = Math.round((item.limite_alerta - item.uso_projetado) * 10) / 10;
+
+    if (item.ehAtual) {
+      if (atualEmRisco && valorHoraBrl) {
+        return { texto: "Custo estimado se parar: " + moeda + "/h", classe: "insights-sim-impact--warn" };
+      }
+      return { texto: "Operação dentro da margem segura", classe: "" };
+    }
+
+    if (item.id === "preventiva") {
+      if (atualEmRisco && item.estado === "SAUDAVEL" && valorHoraBrl) {
+        return { texto: "Evita " + moeda + "/h de parada", classe: "insights-sim-impact--saving" };
+      }
+      if (folga > 0) {
+        return { texto: "Amplia folga para " + folga.toFixed(1).replace(".", ",") + " p.p. até o alerta", classe: "insights-sim-impact--saving" };
+      }
+      return { texto: "Reduz carga em 20%, mas segue acima do alerta", classe: "insights-sim-impact--warn" };
+    }
+
+    if (!atualEmRisco && (item.estado === "RISCO_ALTO" || item.estado === "ATENCAO") && valorHoraBrl) {
+      return { texto: "Entra em risco: " + moeda + "/h se parar", classe: "insights-sim-impact--warn" };
+    }
+    if (atualEmRisco && item.estado === "RISCO_ALTO") {
+      const aumento = Math.round((item.uso_projetado - cenarioAtual.uso_projetado) * 10) / 10;
+      if (aumento > 0) {
+        return { texto: "Acelera sobrecarga (+" + aumento.toFixed(1).replace(".", ",") + " p.p. de carga)", classe: "insights-sim-impact--danger" };
+      }
+      return { texto: "Mantém saturação máxima (100%)", classe: "insights-sim-impact--danger" };
+    }
+    return { texto: "Suporta o pico sem atingir o alerta", classe: "" };
+  }
+
+  function preencherModalCenarios() {
+    if (!ultimoPayload || !ultimoPayload.selecionada) {
+      return;
+    }
+    const sel = ultimoPayload.selecionada;
+    const rec = sel.recursos && sel.recursos[componenteAtivo];
+    const ctx = contextoOperacional || {};
+    const sla = ctx.risco_sla || {};
+
+    if (scenarioMeta) {
+      let textoMeta = sel.hostname + " · " + componenteAtivo;
+      if (rec && rec.uso_atual !== null && rec.uso_atual !== undefined) {
+        textoMeta += " ATUAL: " + Number(rec.uso_atual).toFixed(1).replace(".", ",") + "%";
+      }
+      textoMeta += " · LIMITE: " + lerLimiteAlerta(rec) + "%";
+      if (sla.cotacao_ptax) {
+        textoMeta += " · PTAX R$ " + Number(sla.cotacao_ptax).toFixed(2).replace(".", ",") + "/US$";
+      }
+      scenarioMeta.textContent = textoMeta;
+    }
+
+    if (scenarioContext) {
+      const partes = [];
+      if (ctx.aeroporto) {
+        if (ctx.aeroporto.cidade && ctx.aeroporto.iata) {
+          partes.push("Aeroporto " + ctx.aeroporto.cidade + " (" + ctx.aeroporto.iata + ")");
+        } else if (ctx.aeroporto.iata) {
+          partes.push("Aeroporto " + ctx.aeroporto.iata);
+        }
+      }
+      if (ctx.clima && ctx.clima.disponivel) {
+        let textoClima = ctx.clima.condicao_humana || "Operação normal";
+        if (ctx.clima.temperatura_c !== null && ctx.clima.temperatura_c !== undefined) {
+          textoClima += " (" + ctx.clima.temperatura_c + "°C)";
+        }
+        partes.push(textoClima);
+      }
+      if (ctx.feriado && ctx.feriado.disponivel && ctx.feriado.nome) {
+        if (ctx.feriado.dias_restantes === 0) {
+          partes.push("Feriado hoje: " + ctx.feriado.nome);
+        } else if (ctx.feriado.dias_restantes === 1) {
+          partes.push("Feriado amanhã: " + ctx.feriado.nome);
+        } else {
+          partes.push("Próximo feriado: " + ctx.feriado.nome + " em " + ctx.feriado.dias_restantes + " dias");
+        }
+      }
+      scenarioContext.textContent = partes.join(" · ");
+    }
+
+    if (scenarioTableBody) {
+      scenarioTableBody.replaceChildren();
+      const cenarios = simularCenariosMaquina(sel, componenteAtivo, ctx);
+      if (!cenarios.length) {
+        const trVazio = document.createElement("tr");
+        const tdVazio = document.createElement("td");
+        tdVazio.colSpan = 4;
+        tdVazio.className = "text-muted";
+        tdVazio.textContent = "Sem leitura recente de " + componenteAtivo + " para simular cenários.";
+        trVazio.append(tdVazio);
+        scenarioTableBody.append(trVazio);
+      } else {
+        const cenarioAtual = cenarios[0];
+        let valorHoraBrl = null;
+        if (sla.valor_hora_brl !== null && sla.valor_hora_brl !== undefined) {
+          valorHoraBrl = Number(sla.valor_hora_brl);
+        }
+
+        for (let i = 0; i < cenarios.length; i++) {
+          const item = cenarios[i];
+          const tr = document.createElement("tr");
+
+          const tdNome = document.createElement("td");
+          const strongNome = document.createElement("strong");
+          strongNome.textContent = item.nome;
+          tdNome.append(strongNome);
+          if (item.ehAtual) {
+            const tag = document.createElement("span");
+            tag.className = "insights-scenario-tag";
+            tag.textContent = "Atual";
+            tdNome.append(tag);
+          }
+
+          const tdUso = document.createElement("td");
+          const strongUso = document.createElement("strong");
+          strongUso.textContent = item.uso_projetado.toFixed(1).replace(".", ",") + "%";
+          tdUso.append(strongUso);
+          const subUso = document.createElement("span");
+          subUso.className = "insights-scenario-sub";
+          const margem = Math.round((item.limite_alerta - item.uso_projetado) * 10) / 10;
+          if (margem > 0) {
+            subUso.textContent = margem.toFixed(1).replace(".", ",") + " p.p. até o alerta";
+          } else {
+            subUso.textContent = "Acima do limite de alerta";
+          }
+          tdUso.append(subUso);
+
+          const tdPrazo = document.createElement("td");
+          if (item.minutos_restantes === 0) {
+            tdPrazo.textContent = "Já atingiu o alerta";
+          } else if (item.minutos_restantes !== null) {
+            tdPrazo.textContent = formatarPrazo(item.minutos_restantes, item.estado, false);
+          } else {
+            tdPrazo.textContent = "Sem risco previsto";
+          }
+
+          const tdStatus = document.createElement("td");
+          const badge = document.createElement("span");
+          let classeBadge = "badge badge--success";
+          let textoBadge = "Saudável";
+          if (item.estado === "RISCO_ALTO") {
+            classeBadge = "badge badge--problem";
+            textoBadge = "Risco alto";
+          } else if (item.estado === "ATENCAO") {
+            classeBadge = "badge badge--warning";
+            textoBadge = "Atenção";
+          }
+          badge.className = classeBadge;
+          badge.textContent = textoBadge;
+          tdStatus.append(badge);
+
+          const impacto = textoImpactoCenario(item, cenarioAtual, valorHoraBrl);
+          const spanImpacto = document.createElement("span");
+          spanImpacto.className = "insights-sim-impact";
+          if (impacto.classe) {
+            spanImpacto.classList.add(impacto.classe);
+          }
+          spanImpacto.textContent = impacto.texto;
+          tdStatus.append(spanImpacto);
+
+          tr.append(tdNome, tdUso, tdPrazo, tdStatus);
+          scenarioTableBody.append(tr);
+        }
+      }
+    }
+
+    if (scenarioFleetSummary) {
+      const frota = ultimoPayload.ranking || [];
+      const criticosNoPico = [];
+      for (let k = 0; k < frota.length; k++) {
+        const maq = frota[k];
+        const compAlvo = maq.componente_principal || componenteAtivo;
+        const sims = simularCenariosMaquina(maq, compAlvo, ctx);
+        for (let s = 0; s < sims.length; s++) {
+          if (sims[s].id === "tempestade" && sims[s].estado === "RISCO_ALTO") {
+            criticosNoPico.push(maq.hostname);
+            break;
+          }
+        }
+      }
+      if (criticosNoPico.length > 0) {
+        const primeiros = criticosNoPico.slice(0, 3).join(", ");
+        scenarioFleetSummary.textContent = "Frota em cenário de pico (+50%): " + criticosNoPico.length + " de " + frota.length + " servidores atingiria risco alto (" + primeiros + ").";
+      } else {
+        scenarioFleetSummary.textContent = "Frota em cenário de pico (+50%): nenhum servidor atingiria risco alto imediato.";
+      }
+    }
+  }
+
+  function abrirModalCenarios() {
+    if (!scenarioDialog || !ultimoPayload || !ultimoPayload.selecionada) {
+      return;
+    }
+    preencherModalCenarios();
+    scenarioDialog.showModal();
+  }
+
+  async function carregarContextoOperacional() {
+    if (!empresaId) {
+      return;
+    }
+    try {
+      const resposta = await fetch(`/monitoramento/preditiva-contexto/${encodeURIComponent(empresaId)}`, { signal: AbortSignal.timeout(8000) });
+      if (!resposta.ok) {
+        return;
+      }
+      const dados = await resposta.json();
+      if (dados) {
+        contextoOperacional = dados;
+        if (ultimoPayload && ultimoPayload.selecionada) {
+          renderizarDiagnostico(ultimoPayload.selecionada);
+        }
+        if (scenarioDialog && scenarioDialog.open) {
+          preencherModalCenarios();
+        }
+      }
+    } catch (erroContexto) {
+      // Contexto externo é opcional: falha aqui não bloqueia a dashboard.
+    }
   }
 
   function atualizarDisponibilidadeRelatorio() {
-    if (!exportReport) return;
-    exportReport.disabled = !(ultimoPayload && ultimoPayload.selecionada && maquinaSelecionadaId);
+    const habilitado = Boolean(ultimoPayload && ultimoPayload.selecionada && maquinaSelecionadaId);
+    if (exportReport) {
+      exportReport.disabled = !habilitado;
+    }
+    if (openScenarioBtn) {
+      openScenarioBtn.disabled = !habilitado;
+    }
   }
 
   function sincronizarControlesRelatorio() {
@@ -1547,6 +2101,12 @@
   }
 
   if (exportReport) exportReport.addEventListener("click", abrirModalRelatorio);
+  if (openScenarioBtn) openScenarioBtn.addEventListener("click", abrirModalCenarios);
+  if (btnFecharCenarios && scenarioDialog) {
+    btnFecharCenarios.addEventListener("click", function () {
+      scenarioDialog.close();
+    });
+  }
   closeReportButtons.forEach(btn => btn.addEventListener("click", () => { if (!reportBusy && reportDialog) reportDialog.close(); }));
   if (reportDialog) reportDialog.addEventListener("cancel", evento => { if (reportBusy) evento.preventDefault(); });
   if (downloadReport) downloadReport.addEventListener("click", exportarRelatorioPdf);
@@ -1554,5 +2114,7 @@
   atualizarDisponibilidadeRelatorio();
 
   carregar();
+  carregarContextoOperacional();
   setInterval(carregar, 30000);
+  setInterval(carregarContextoOperacional, 600000);
 })();

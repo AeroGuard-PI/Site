@@ -1,5 +1,6 @@
 var monitoramentoModel = require("../models/monitoramentoModel");
 var empresaModel = require("../models/empresaModel");
+var preditivaContextoService = require("../services/preditivaContextoService");
 
 var PRIORIDADE_ESTADO = {
     RISCO_ALTO: 0,
@@ -450,6 +451,85 @@ function enriquecerFrota(ranking, exposicoesLinhas) {
     return ranking;
 }
 
+function calcularConfiancaTendencia(pontos) {
+    if (!Array.isArray(pontos) || pontos.length < 6) {
+        var totalAmostras = 0;
+        if (Array.isArray(pontos)) {
+            totalAmostras = pontos.length;
+        }
+        return {
+            r2: null,
+            nivel: "INSUFICIENTE",
+            rotulo: "Amostra curta",
+            amostras: totalAmostras
+        };
+    }
+
+    var n = pontos.length;
+    var somaX = 0;
+    var somaY = 0;
+    for (var i = 0; i < n; i++) {
+        somaX += i;
+        somaY += Number(pontos[i].valor);
+    }
+    var mediaX = somaX / n;
+    var mediaY = somaY / n;
+
+    var ssXY = 0;
+    var ssXX = 0;
+    var ssTot = 0;
+    for (var j = 0; j < n; j++) {
+        var dx = j - mediaX;
+        var dy = Number(pontos[j].valor) - mediaY;
+        ssXY += dx * dy;
+        ssXX += dx * dx;
+        ssTot += dy * dy;
+    }
+
+    if (ssXX === 0) {
+        return { r2: null, nivel: "INSUFICIENTE", rotulo: "Amostra curta", amostras: n };
+    }
+
+    if (ssTot < 0.0001) {
+        return { r2: 1, nivel: "ALTA", rotulo: "Estável (R² 1,00)", amostras: n };
+    }
+
+    var inclinacao = ssXY / ssXX;
+    var intercepto = mediaY - inclinacao * mediaX;
+    var ssRes = 0;
+    for (var k = 0; k < n; k++) {
+        var previsto = inclinacao * k + intercepto;
+        var residuo = Number(pontos[k].valor) - previsto;
+        ssRes += residuo * residuo;
+    }
+
+    var r2Bruto = 1 - (ssRes / ssTot);
+    if (r2Bruto < 0) {
+        r2Bruto = 0;
+    }
+    if (r2Bruto > 1) {
+        r2Bruto = 1;
+    }
+    var r2 = Math.round(r2Bruto * 100) / 100;
+
+    var nivel = "BAIXA";
+    var rotulo = "Baixa aderência";
+    if (r2 >= 0.7) {
+        nivel = "ALTA";
+        rotulo = "Alta aderência";
+    } else if (r2 >= 0.4) {
+        nivel = "MEDIA";
+        rotulo = "Aderência moderada";
+    }
+
+    return {
+        r2: r2,
+        nivel: nivel,
+        rotulo: rotulo,
+        amostras: n
+    };
+}
+
 function preditiva(req, res) {
     var empresaId = Number(req.params.empresaId);
     var maquinaId = converterIdMaquina(req.query.maquinaId);
@@ -497,11 +577,17 @@ function preditiva(req, res) {
                     ultimoMinutoPorComponente[ponto.componente] = ponto.minuto;
                 }
             });
+            var confianca = {
+                CPU: calcularConfiancaTendencia(series.CPU),
+                "Memória": calcularConfiancaTendencia(series["Memória"]),
+                Disco: calcularConfiancaTendencia(series.Disco)
+            };
             res.json({
                 ranking: ranking,
                 selecionada: selecionada,
                 series: series,
-                projecoes: gerarProjecao2h(selecionada.recursos, ultimoMinutoPorComponente)
+                projecoes: gerarProjecao2h(selecionada.recursos, ultimoMinutoPorComponente),
+                confianca: confianca
             });
         });
     }).catch(function (erro) {
@@ -592,4 +678,24 @@ function analiseDisco(req, res) {
     });
 }
 
-module.exports = { dashboard, visaoGeral, analiseCpu, preditiva, acionarSlackPreditiva, gerarProjecao2h, montarExposicao24h, resumirMaquina, compararMaquinasNoRanking, enriquecerFrota, analiseDisco };
+function contextoPreditiva(req, res) {
+    var empresaId = Number(req.params.empresaId);
+    if (!empresaValida(empresaId)) {
+        return res.status(400).json({ mensagem: "Identificador inválido." });
+    }
+
+    monitoramentoModel.dadosAeroportoPorEmpresa(empresaId).then(function (linhas) {
+        var aeroporto = null;
+        if (Array.isArray(linhas) && linhas.length > 0) {
+            aeroporto = linhas[0];
+        }
+        return preditivaContextoService.obterContextoOperacional(aeroporto);
+    }).then(function (contexto) {
+        res.json(contexto);
+    }).catch(function (erro) {
+        console.log(erro);
+        res.status(500).json({ mensagem: "Não foi possível consultar o contexto operacional do aeroporto." });
+    });
+}
+
+module.exports = { dashboard, visaoGeral, analiseCpu, preditiva, contextoPreditiva, calcularConfiancaTendencia, acionarSlackPreditiva, gerarProjecao2h, montarExposicao24h, resumirMaquina, compararMaquinasNoRanking, enriquecerFrota, analiseDisco };
