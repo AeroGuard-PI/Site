@@ -312,4 +312,13 @@ function alertasDisco(empresaId, maquinaId, dataInicial) {
         LIMIT 3`, [empresaId, maquinaId, dataInicial]);
 }
 
-module.exports = { listarMaquinas, ultimasMetricas, seriePorComponente, disponibilidadePorEmpresa, alertasRecentes, maximosHistoricos, serieCpu, limitesCpu, alertasCpu, previsoesPorEmpresa, serieMinutoPorMaquina, exposicaoRisco24hEmpresa, resumoDisco, taxaTransferenciaDisco, serieDisco, pastasDisco, alertasDisco };
+function dadosAeroportoPorEmpresa(empresaId) {
+    var instrucaoSql = `
+        SELECT e.id, e.razao_social, e.codigoIATA, l.cidade, l.estado
+        FROM empresa e
+        LEFT JOIN localizacao l ON l.id = e.fkLocalizacao
+        WHERE e.id = ?
+        LIMIT 1`;
+    return database.executar(instrucaoSql, [empresaId]);
+}
+module.exports = { listarMaquinas, ultimasMetricas, seriePorComponente, disponibilidadePorEmpresa, alertasRecentes, maximosHistoricos, serieCpu, limitesCpu, alertasCpu, previsoesPorEmpresa, serieMinutoPorMaquina, exposicaoRisco24hEmpresa, dadosAeroportoPorEmpresa, resumoDisco, taxaTransferenciaDisco, serieDisco, pastasDisco, alertasDisco };
