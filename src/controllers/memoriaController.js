@@ -340,6 +340,9 @@ function calcularCenariosCapacidade(ramGb, p95, alerta, capacidadeAtual, capacid
             else if ((capacidade === capacidadeAtual && servidorEmAlerta) || usoProjetado >= inicioAtencao) codigoStatus = "atencao";
             else if (usoProjetado >= pisoIdeal) codigoStatus = "ideal";
             else codigoStatus = "ocioso";
+            if (capacidade === capacidadeRecomendada && capacidade > capacidadeAtual
+                && usoProjetado !== null && usoProjetado < 65
+                && (usoProjetado < pisoIdeal || usoProjetado < inicioAtencao)) codigoStatus = "ideal";
             var rotuloStatus = {
                 subdimensionado: "Subdimensionado",
                 risco: "Risco",
@@ -519,6 +522,33 @@ function calcularIndicadores(metricas, limiteAlerta, regressao, cotacaoDolar) {
             capacidadeRecomendadaGb: null,
             economiaMensal: null
         };
+    }
+
+    var estadoAtualEmRisco = p95Valido && p95 >= 65
+        && alertaValido && p95 >= Math.max(0, alerta - 15);
+    var capacidadeIdealSuperior = estadoAtualEmRisco && ramValida && capacidadeComercial !== null
+        ? capacidadesAws.find(function (capacidade) {
+            if (capacidade <= capacidadeComercial) return false;
+            var usoProjetado = ramGb * p95 / capacidade;
+            var pisoIdeal = Math.floor((alerta / 2) / 10) * 10;
+            var inicioAtencao = Math.max(0, alerta - 15);
+            return usoProjetado >= pisoIdeal && usoProjetado < inicioAtencao;
+        }) || null
+        : null;
+    if (estadoAtualEmRisco && capacidadeIdealSuperior === null && ramValida && p95Valido) {
+        var capacidadeUpgrade = capacidadesAws.find(function (capacidade) {
+            return capacidadeComercial !== null && capacidade > capacidadeComercial
+                && ramGb * p95 / capacidade < 65;
+        }) || null;
+        if (capacidadeUpgrade !== null) {
+            recomendacao = {
+                classificacao: "proximo-limite",
+                titulo: "Servidor próximo do limite",
+                descricao: `A capacidade atual está em situação de risco, com P95 de ${formatarNumeroPt(p95)}%. A opção de ${formatarNumeroPt(capacidadeUpgrade)} GB recupera margem operacional, embora o uso projetado fique abaixo da faixa ideal. ${contextoRegressao}`,
+                capacidadeRecomendadaGb: capacidadeUpgrade,
+                economiaMensal: null
+            };
+        }
     }
 
     if (recomendacao.classificacao === "superdimensionado" && recomendacao.capacidadeRecomendadaGb !== null && recomendacao.economiaMensal === null) {
