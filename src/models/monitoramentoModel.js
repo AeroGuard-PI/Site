@@ -233,61 +233,79 @@ function exposicaoRisco24hEmpresa(empresaId) {
 }
 
 function resumoDisco(empresaId, maquinaId) {
-    return database.executar(`SELECT cp.tipo, cp.descricao, cp.valor, cp.unidade_medida AS unidade, cp.data_hora
-        FROM captura cp JOIN maquina m ON m.id = cp.maquina_id
-        JOIN componentes c ON c.id = cp.componentes_id
-        WHERE m.fkEmpresa = ? AND m.id = ? AND cp.tipo IN ('Disco Livre', 'Cache')
-        AND UPPER(c.nome) = 'DISCO'
-        AND cp.data_hora = (SELECT MAX(c2.data_hora) FROM captura c2
-            JOIN componentes c2c ON c2c.id = c2.componentes_id
-            WHERE c2.maquina_id = cp.maquina_id AND c2.tipo = cp.tipo AND UPPER(c2c.nome) = 'DISCO')
-        ORDER BY cp.tipo`, [empresaId, maquinaId]);
+    var instrucaoSql = `
+        SELECT tipo, descricao, valor, unidade, data_hora
+        FROM (
+            SELECT cp.tipo, cp.descricao, cp.valor, cp.unidade_medida AS unidade, cp.data_hora,
+                ROW_NUMBER() OVER (PARTITION BY cp.tipo ORDER BY cp.data_hora DESC, cp.id DESC) AS posicao
+            FROM captura cp
+            JOIN maquina m ON m.id = cp.maquina_id
+            JOIN componentes c ON c.id = cp.componentes_id
+            WHERE m.fkEmpresa = ? AND m.id = ?
+                AND c.nome = 'Disco'
+                AND cp.tipo IN ('Disco Livre', 'Cache')
+                AND cp.data_hora >= NOW() - INTERVAL 1 DAY
+        ) ultimas
+        WHERE posicao = 1
+        ORDER BY tipo`;
+    return database.executar(instrucaoSql, [empresaId, maquinaId]);
 }
 
 function taxaTransferenciaDisco(empresaId, maquinaId) {
-    return database.executar(`SELECT cp.tipo, cp.descricao, cp.valor, cp.unidade_medida AS unidade, cp.data_hora
-        FROM captura cp
-        JOIN maquina m ON m.id = cp.maquina_id
-        JOIN componentes c ON c.id = cp.componentes_id
-        WHERE m.fkEmpresa = ? AND m.id = ?
-            AND cp.tipo = 'Taxa de transferência'
-            AND cp.descricao IN ('Leitura', 'Escrita')
-            AND UPPER(c.nome) = 'DISCO'
-            AND cp.data_hora = (
-                SELECT MAX(c2.data_hora)
-                FROM captura c2
-                JOIN componentes c2c ON c2c.id = c2.componentes_id
-                WHERE c2.maquina_id = cp.maquina_id
-                    AND c2.tipo = 'Taxa de transferência'
-                    AND c2.descricao = cp.descricao
-                    AND UPPER(c2c.nome) = 'DISCO'
-            )
-        ORDER BY cp.descricao`, [empresaId, maquinaId]);
+    var instrucaoSql = `
+        SELECT tipo, descricao, valor, unidade, data_hora
+        FROM (
+            SELECT cp.tipo, cp.descricao, cp.valor, cp.unidade_medida AS unidade, cp.data_hora,
+                ROW_NUMBER() OVER (PARTITION BY cp.descricao ORDER BY cp.data_hora DESC, cp.id DESC) AS posicao
+            FROM captura cp
+            JOIN maquina m ON m.id = cp.maquina_id
+            JOIN componentes c ON c.id = cp.componentes_id
+            WHERE m.fkEmpresa = ? AND m.id = ?
+                AND c.nome = 'Disco'
+                AND cp.tipo = 'Taxa de transferência'
+                AND cp.descricao IN ('Leitura', 'Escrita')
+                AND cp.data_hora >= NOW() - INTERVAL 1 DAY
+        ) ultimas
+        WHERE posicao = 1
+        ORDER BY descricao`;
+    return database.executar(instrucaoSql, [empresaId, maquinaId]);
 }
 
 function serieDisco(empresaId, maquinaId, dataInicial, dataFinal) {
-    var filtroFinal = dataFinal ? " AND cp.data_hora <= ?" : "";
-    var parametros = dataFinal
-        ? [empresaId, maquinaId, dataInicial, dataFinal]
-        : [empresaId, maquinaId, dataInicial];
-    return database.executar(`SELECT cp.valor, cp.data_hora
-        FROM captura cp JOIN maquina m ON m.id = cp.maquina_id
+    var filtroFinal = "";
+    var parametros = [empresaId, maquinaId, dataInicial];
+    if (dataFinal) {
+        filtroFinal = " AND cp.data_hora <= ?";
+        parametros.push(dataFinal);
+    }
+    var instrucaoSql = `
+        SELECT cp.valor, cp.data_hora
+        FROM captura cp
+        JOIN maquina m ON m.id = cp.maquina_id
         JOIN componentes c ON c.id = cp.componentes_id
-        WHERE m.fkEmpresa = ? AND m.id = ? AND UPPER(c.nome) = 'DISCO'
+        WHERE m.fkEmpresa = ? AND m.id = ? AND c.nome = 'Disco'
             AND cp.tipo = 'Uso Disco' AND cp.unidade_medida = '%' AND cp.data_hora >= ?${filtroFinal}
-        ORDER BY cp.data_hora ASC, cp.id ASC`, parametros);
+        ORDER BY cp.data_hora ASC, cp.id ASC`;
+    return database.executar(instrucaoSql, parametros);
 }
 
 function pastasDisco(empresaId, maquinaId) {
-    return database.executar(`SELECT cp.descricao, cp.valor, cp.unidade_medida AS unidade, cp.data_hora
-        FROM captura cp JOIN maquina m ON m.id = cp.maquina_id
-        JOIN componentes c ON c.id = cp.componentes_id
-        WHERE m.fkEmpresa = ? AND m.id = ? AND cp.tipo = 'Pasta'
-        AND UPPER(c.nome) = 'DISCO'
-        AND cp.data_hora = (SELECT MAX(c2.data_hora) FROM captura c2
-            JOIN componentes c2c ON c2c.id = c2.componentes_id
-            WHERE c2.maquina_id = cp.maquina_id AND c2.tipo = 'Pasta' AND UPPER(c2c.nome) = 'DISCO')
-        ORDER BY cp.valor DESC, cp.descricao ASC`, [empresaId, maquinaId]);
+    var instrucaoSql = `
+        SELECT descricao, valor, unidade, data_hora
+        FROM (
+            SELECT cp.descricao, cp.valor, cp.unidade_medida AS unidade, cp.data_hora,
+                ROW_NUMBER() OVER (PARTITION BY cp.descricao ORDER BY cp.data_hora DESC, cp.id DESC) AS posicao
+            FROM captura cp
+            JOIN maquina m ON m.id = cp.maquina_id
+            JOIN componentes c ON c.id = cp.componentes_id
+            WHERE m.fkEmpresa = ? AND m.id = ?
+                AND c.nome = 'Disco'
+                AND cp.tipo = 'Pasta'
+                AND cp.data_hora >= NOW() - INTERVAL 1 DAY
+        ) ultimas
+        WHERE posicao = 1
+        ORDER BY valor DESC, descricao ASC`;
+    return database.executar(instrucaoSql, [empresaId, maquinaId]);
 }
 
 function alertasDisco(empresaId, maquinaId, dataInicial) {
