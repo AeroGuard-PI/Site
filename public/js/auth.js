@@ -78,6 +78,46 @@
 
   document.querySelectorAll(".btn--logout").forEach((link) => link.addEventListener("click", () => fetch("/usuarios/logout", { method: "POST", credentials: "same-origin" })));
 
+  const URL_SUPORTE_JIRA = "https://aeroguard-sptech.atlassian.net/servicedesk/customer/portal/1";
+
+  function inserirBotaoSuporte() {
+    const rodapesSidebar = document.querySelectorAll(".sidebar__bottom");
+
+    for (let i = 0; i < rodapesSidebar.length; i++) {
+      const rodape = rodapesSidebar[i];
+
+      if (rodape.querySelector(".btn-suporte")) {
+        continue;
+      }
+
+      const linkSuporte = document.createElement("a");
+      linkSuporte.className = "btn-suporte";
+      linkSuporte.href = URL_SUPORTE_JIRA;
+      linkSuporte.target = "_blank";
+      linkSuporte.rel = "noopener noreferrer";
+      linkSuporte.setAttribute("aria-label", "Acionar suporte no Jira");
+      linkSuporte.title = "Acionar suporte";
+
+      linkSuporte.innerHTML =
+        '<svg class="btn-suporte__icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<circle cx="12" cy="12" r="9"></circle>' +
+        '<circle cx="12" cy="12" r="3.5"></circle>' +
+        '<path d="M5.7 5.7l3.8 3.8M14.5 14.5l3.8 3.8M18.3 5.7l-3.8 3.8M9.5 14.5l-3.8 3.8"></path>' +
+        "</svg>" +
+        '<span class="btn-suporte__texto">Suporte</span>';
+
+      const botaoSair = rodape.querySelector(".btn--logout");
+
+      if (botaoSair) {
+        rodape.insertBefore(linkSuporte, botaoSair);
+      } else {
+        rodape.appendChild(linkSuporte);
+      }
+    }
+  }
+
+  inserirBotaoSuporte();
+
   if (window.location.pathname.endsWith("cadastro-funcionarios.html") && sessionStorage.IS_ADMIN !== "1") {
     if (sessionStorage.ID_USUARIO) {
       window.location.href = "dashboard.html";

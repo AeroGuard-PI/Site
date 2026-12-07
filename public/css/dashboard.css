@@ -170,6 +170,43 @@
   margin: 0 0 0.25rem;
 }
 
+/* Botão suporte */
+.sidebar__bottom .btn-suporte {
+  width: 90%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.15rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.sidebar__bottom .btn-suporte:hover,
+.sidebar__bottom .btn-suporte:focus-visible {
+  color: var(--fg);
+  border-color: var(--signal);
+  background: var(--surface);
+}
+
+.sidebar__bottom .btn-suporte:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.btn-suporte__icone {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex-shrink: 0;
+}
+
 
 /* Área principal e cabeçalho */
 .dashboard-main {
@@ -493,6 +530,13 @@
   }
   .dashboard-page .dash__nav-item {
     width: 3rem;
+  }
+  .sidebar__bottom .btn-suporte {
+    width: 2.5rem;
+    padding: 0;
+  }
+  .btn-suporte__texto {
+    display: none;
   }
   .dashboard-main {
     padding: 1rem;
